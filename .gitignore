@@ -1,0 +1,8 @@
+/data/*.csv
+!/data/files.csv
+/data/*.zip
+/data/*.part
+/automation/output/
+.pbi/
+__pycache__/
+.pytest_cache/
