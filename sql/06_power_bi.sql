@@ -7,7 +7,7 @@ CREATE TABLE dw.forecast (
     measure       VARCHAR(20)   NOT NULL,   -- waiting or within_18_pct
     month_end     DATE          NOT NULL,
     forecast      DECIMAL(12,2) NOT NULL,
-    low           DECIMAL(12,2) NOT NULL,   -- 8 in 10 results should fall between low and high
+    low           DECIMAL(12,2) NOT NULL,   -- low to high is meant to hold 8 in 10 results
     high          DECIMAL(12,2) NOT NULL,
     method        VARCHAR(30)   NOT NULL,
     PRIMARY KEY (provider_code, measure, month_end)
