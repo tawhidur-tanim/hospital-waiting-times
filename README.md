@@ -90,15 +90,17 @@ The charts show each trust's usual range, and the specialty table colours figure
 
 ### Speed
 
-I put the same 74 million rows in three kinds of table and timed two questions. The figures are the middle of five runs on SQL Server 2019 in a container.
+I put the same 74 million rows in three kinds of table and timed two questions. The figures are the middle of five runs on my laptop, which has 6 cores, 16 GB of memory and SQL Server 2019.
 
 | Table | One trust, all months | Every trust, all months | Size |
 |---|---|---|---|
-| Plain | 999 ms | 1,551 ms | 1,716 MB |
-| Indexed for the first question | 57 ms | 1,981 ms | 2,293 MB |
-| Columnstore, one partition a month | 60 ms | 330 ms | 217 MB |
+| Plain | 772 ms | 1,083 ms | 1,716 MB |
+| Indexed for the first question | 55 ms | 1,686 ms | 2,293 MB |
+| Columnstore, one partition a month | 145 ms | 222 ms | 341 MB |
 
-The project uses the columnstore table. Loading all 64 months took 15 minutes. The script is in [`performance`](performance/compare_designs.sql).
+The project uses the columnstore table. The index is quicker for one trust, but it has to be made for that question and takes almost seven times the space.
+
+My first version was much slower on the laptop. SQL Server split each month between 12 threads, and the parts were too small to compress, so the columnstore table took up 1,457 MB. I limited the load to four threads and added a check that everything is compressed. Loading all 64 months went from 15 minutes 46 seconds to 10 minutes 26 seconds. The script for the timings is in [`performance`](performance/compare_designs.sql).
 
 ### Tables
 
