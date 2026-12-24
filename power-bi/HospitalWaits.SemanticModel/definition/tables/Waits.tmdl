@@ -1,18 +1,18 @@
 /// One row per trust, specialty and month, plus one for all specialties together.
 table Waits
 
-	/// Waits on the list at the end of the month. One person can have more than one.
-	measure Waiting = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Waiting Count] ), CALCULATE ( SUM ( Waits[Waiting Count] ), Specialty[Specialty] = "All specialties" ) )
+	/// Waits at the end of the month, or of the last month if several are chosen. One person can have more than one.
+	measure Waiting = CALCULATE ( IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Waiting Count] ), CALCULATE ( SUM ( Waits[Waiting Count] ), Specialty[Specialty] = "All specialties" ) ), LASTDATE ( Waits[Month End] ) )
 		formatString: #,##0
 		displayFolder: Waits
 
 	/// Share of the list that has waited less than 18 weeks. The NHS standard is 92%.
-	measure 'Under 18 Weeks' = DIVIDE ( IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Within 18 Weeks] ), CALCULATE ( SUM ( Waits[Within 18 Weeks] ), Specialty[Specialty] = "All specialties" ) ), [Waiting] )
+	measure 'Under 18 Weeks' = DIVIDE ( CALCULATE ( IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Within 18 Weeks] ), CALCULATE ( SUM ( Waits[Within 18 Weeks] ), Specialty[Specialty] = "All specialties" ) ), LASTDATE ( Waits[Month End] ) ), [Waiting] )
 		formatString: 0.0%
 		displayFolder: Waits
 
 	/// Waits of 52 weeks or more.
-	measure '52 Weeks or More' = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Over 52 Weeks] ), CALCULATE ( SUM ( Waits[Over 52 Weeks] ), Specialty[Specialty] = "All specialties" ) )
+	measure '52 Weeks or More' = CALCULATE ( IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Over 52 Weeks] ), CALCULATE ( SUM ( Waits[Over 52 Weeks] ), Specialty[Specialty] = "All specialties" ) ), LASTDATE ( Waits[Month End] ) )
 		formatString: #,##0
 		displayFolder: Waits
 

@@ -1,17 +1,17 @@
 /// Forecast of the waiting list for the next six months.
 table Forecast
 
-	/// No change from the latest month was as accurate as the other methods.
+	/// No change from the latest month. No other method was clearly more accurate.
 	measure 'Forecast Waiting' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[Forecast Value] ) )
 		formatString: #,##0
 		displayFolder: Forecast
 
-	/// 8 in 10 results should fall between low and high.
+	/// Low to high is meant to hold 8 in 10 results.
 	measure 'Forecast, Low' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[Low Value] ) )
 		formatString: #,##0
 		displayFolder: Forecast
 
-	/// 8 in 10 results should fall between low and high.
+	/// Low to high is meant to hold 8 in 10 results.
 	measure 'Forecast, High' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[High Value] ) )
 		formatString: #,##0
 		displayFolder: Forecast

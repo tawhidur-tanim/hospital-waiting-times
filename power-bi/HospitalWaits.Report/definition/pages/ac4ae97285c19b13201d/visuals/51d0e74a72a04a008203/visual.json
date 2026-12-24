@@ -594,7 +594,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'8 in 10 results should fall between the dashed lines. The scale does not start at zero.'"
+                  "Value": "'The dashed lines are meant to hold 8 in 10 results. The scale does not start at zero.'"
                 }
               }
             },
