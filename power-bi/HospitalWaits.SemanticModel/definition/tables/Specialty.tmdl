@@ -1,0 +1,30 @@
+/// Medical and surgical specialties.
+table Specialty
+
+	column 'Specialty Code'
+		dataType: string
+		isKey
+		isHidden
+		summarizeBy: none
+		sourceColumn: Specialty Code
+
+	column Specialty
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Specialty
+
+	column 'Sort Order'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Sort Order
+
+	partition Specialty = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_specialty"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"specialty_code", "Specialty Code"}, {"specialty", "Specialty"}, {"sort_order", "Sort Order"}})
+				in
+				    Renamed

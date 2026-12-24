@@ -1,0 +1,42 @@
+/// Months with figures, and the forecast months.
+table Month
+
+	column 'Month End'
+		dataType: dateTime
+		isKey
+		formatString: mmm yyyy
+		summarizeBy: none
+		sourceColumn: Month End
+
+	column 'Month Name'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month Name
+		sortByColumn: 'Month End'
+
+	column 'Financial Year'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Financial Year
+
+	column 'Is Latest'
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: Is Latest
+
+	column 'Is Year Before'
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: Is Year Before
+
+	partition Month = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_month"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"month_end", "Month End"}, {"month_name", "Month Name"}, {"financial_year", "Financial Year"}, {"is_latest", "Is Latest"}, {"is_year_before", "Is Year Before"}})
+				in
+				    Renamed

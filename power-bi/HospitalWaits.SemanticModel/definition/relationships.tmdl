@@ -1,0 +1,19 @@
+relationship 'Waits to Month'
+	fromColumn: Waits.'Month End'
+	toColumn: Month.'Month End'
+
+relationship 'Waits to Trust'
+	fromColumn: Waits.'Trust Code'
+	toColumn: Trust.'Trust Code'
+
+relationship 'Waits to Specialty'
+	fromColumn: Waits.'Specialty Code'
+	toColumn: Specialty.'Specialty Code'
+
+relationship 'Forecast to Month'
+	fromColumn: Forecast.'Month End'
+	toColumn: Month.'Month End'
+
+relationship 'Forecast to Trust'
+	fromColumn: Forecast.'Trust Code'
+	toColumn: Trust.'Trust Code'

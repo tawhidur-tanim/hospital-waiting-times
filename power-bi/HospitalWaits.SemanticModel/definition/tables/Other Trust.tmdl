@@ -1,0 +1,26 @@
+/// The same trusts, not linked to anything, so the comparison charts keep showing the others.
+table 'Other Trust'
+
+	column 'Trust Code'
+		dataType: string
+		isKey
+		isHidden
+		summarizeBy: none
+		sourceColumn: Trust Code
+
+	column Trust
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Trust
+
+	partition 'Other Trust' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_trust"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"trust_code", "Trust Code"}, {"trust", "Trust"}}),
+				    // The published names are in capitals.
+				    Tidy = Table.TransformColumns(Renamed, {{"Trust", each Text.Replace(Text.Replace(Text.Replace(Text.Replace(Text.Proper(_), "Nhs", "NHS"), " And ", " and "), " Of ", " of "), "'S", "'s"), type text}})
+				in
+				    Tidy

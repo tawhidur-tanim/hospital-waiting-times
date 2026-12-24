@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "HospitalWaits"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "cfc9e5f0-00fa-4215-8ea3-56b752d9f20b"
+  }
+}

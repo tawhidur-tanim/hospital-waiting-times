@@ -1,0 +1,58 @@
+/// Forecast of the waiting list for the next six months.
+table Forecast
+
+	/// No change from the latest month was as accurate as the other methods.
+	measure 'Forecast Waiting' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[Forecast Value] ) )
+		formatString: #,##0
+		displayFolder: Forecast
+
+	/// 8 in 10 results should fall between low and high.
+	measure 'Forecast, Low' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[Low Value] ) )
+		formatString: #,##0
+		displayFolder: Forecast
+
+	/// 8 in 10 results should fall between low and high.
+	measure 'Forecast, High' = IF ( HASONEVALUE ( Trust[Trust Code] ), SUM ( Forecast[High Value] ) )
+		formatString: #,##0
+		displayFolder: Forecast
+
+	column 'Trust Code'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Trust Code
+
+	column 'Month End'
+		dataType: dateTime
+		isHidden
+		formatString: mmm yyyy
+		summarizeBy: none
+		sourceColumn: Month End
+
+	column 'Forecast Value'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Forecast Value
+
+	column 'Low Value'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Low Value
+
+	column 'High Value'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: High Value
+
+	partition Forecast = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_forecast"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"trust_code", "Trust Code"}, {"month_end", "Month End"}, {"forecast", "Forecast Value"}, {"low", "Low Value"}, {"high", "High Value"}})
+				in
+				    Renamed

@@ -1,0 +1,25 @@
+/// NHS trusts with more than 5,000 waits in the latest month. Used to choose a trust.
+table Trust
+
+	column 'Trust Code'
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: Trust Code
+
+	column Trust
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Trust
+
+	partition Trust = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_trust"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"trust_code", "Trust Code"}, {"trust", "Trust"}}),
+				    // The published names are in capitals.
+				    Tidy = Table.TransformColumns(Renamed, {{"Trust", each Text.Replace(Text.Replace(Text.Replace(Text.Replace(Text.Proper(_), "Nhs", "NHS"), " And ", " and "), " Of ", " of "), "'S", "'s"), type text}})
+				in
+				    Tidy

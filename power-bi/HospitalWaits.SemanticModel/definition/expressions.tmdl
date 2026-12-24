@@ -1,0 +1,4 @@
+/// SQL Server that holds the HospitalWaits database. To change it: Transform data > Edit parameters.
+expression Server = "localhost" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+	annotation PBI_ResultType = Text

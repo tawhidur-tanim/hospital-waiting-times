@@ -1,0 +1,271 @@
+/// One row per trust, specialty and month, plus one for all specialties together.
+table Waits
+
+	/// Waits on the list at the end of the month. One person can have more than one.
+	measure Waiting = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Waiting Count] ), CALCULATE ( SUM ( Waits[Waiting Count] ), Specialty[Specialty] = "All specialties" ) )
+		formatString: #,##0
+		displayFolder: Waits
+
+	/// Share of the list that has waited less than 18 weeks. The NHS standard is 92%.
+	measure 'Under 18 Weeks' = DIVIDE ( IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Within 18 Weeks] ), CALCULATE ( SUM ( Waits[Within 18 Weeks] ), Specialty[Specialty] = "All specialties" ) ), [Waiting] )
+		formatString: 0.0%
+		displayFolder: Waits
+
+	/// Waits of 52 weeks or more.
+	measure '52 Weeks or More' = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Over 52 Weeks] ), CALCULATE ( SUM ( Waits[Over 52 Weeks] ), Specialty[Specialty] = "All specialties" ) )
+		formatString: #,##0
+		displayFolder: Waits
+
+	/// Share of the list that has waited 52 weeks or more.
+	measure '52 Weeks or More (%)' = DIVIDE ( [52 Weeks or More], [Waiting] )
+		formatString: 0.0%
+		displayFolder: Waits
+
+	/// Added to the list in the month.
+	measure New = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[New Pathways] ), CALCULATE ( SUM ( Waits[New Pathways] ), Specialty[Specialty] = "All specialties" ) )
+		formatString: #,##0
+		displayFolder: Waits
+
+	/// Taken off the list by treatment in the month.
+	measure Treated = IF ( HASONEVALUE ( Specialty[Specialty] ), SUM ( Waits[Treated Count] ), CALCULATE ( SUM ( Waits[Treated Count] ), Specialty[Specialty] = "All specialties" ) )
+		formatString: #,##0
+		displayFolder: Waits
+
+	/// Average of the 12 months the usual range is based on, for one trust.
+	measure Usual = IF ( HASONEVALUE ( Trust[Trust Code] ), IF ( HASONEVALUE ( Specialty[Specialty] ), AVERAGE ( Waits[Usual Line] ), CALCULATE ( AVERAGE ( Waits[Usual Line] ), Specialty[Specialty] = "All specialties" ) ) / 100 )
+		formatString: 0.0%
+		displayFolder: Usual range
+
+	/// Bottom of the usual range.
+	measure 'Usual, Low' = IF ( HASONEVALUE ( Trust[Trust Code] ), IF ( HASONEVALUE ( Specialty[Specialty] ), AVERAGE ( Waits[Low Line] ), CALCULATE ( AVERAGE ( Waits[Low Line] ), Specialty[Specialty] = "All specialties" ) ) / 100 )
+		formatString: 0.0%
+		displayFolder: Usual range
+
+	/// Top of the usual range.
+	measure 'Usual, High' = IF ( HASONEVALUE ( Trust[Trust Code] ), IF ( HASONEVALUE ( Specialty[Specialty] ), AVERAGE ( Waits[High Line] ), CALCULATE ( AVERAGE ( Waits[High Line] ), Specialty[Specialty] = "All specialties" ) ) / 100 )
+		formatString: 0.0%
+		displayFolder: Usual range
+
+	/// Latest month.
+	measure 'Waiting Now' = CALCULATE ( [Waiting], 'Month'[Is Latest] = TRUE () )
+		formatString: #,##0
+		displayFolder: Latest month
+
+	/// On the same month last year.
+	measure 'Waiting Change' = [Waiting Now] - CALCULATE ( [Waiting], 'Month'[Is Year Before] = TRUE () )
+		formatString: +#,##0;-#,##0;0
+		displayFolder: Latest month
+
+	/// Latest month.
+	measure 'Under 18 Weeks Now' = CALCULATE ( [Under 18 Weeks], 'Month'[Is Latest] = TRUE () )
+		formatString: 0.0%
+		displayFolder: Latest month
+
+	/// Percentage points, on the same month last year.
+	measure 'Under 18 Weeks Change' = 100 * ( [Under 18 Weeks Now] - CALCULATE ( [Under 18 Weeks], 'Month'[Is Year Before] = TRUE () ) )
+		formatString: +0.0;-0.0;0.0
+		displayFolder: Latest month
+
+	/// Latest month.
+	measure '52 Weeks Now' = CALCULATE ( [52 Weeks or More], 'Month'[Is Latest] = TRUE () )
+		formatString: #,##0
+		displayFolder: Latest month
+
+	/// On the same month last year.
+	measure '52 Weeks Change' = [52 Weeks Now] - CALCULATE ( [52 Weeks or More], 'Month'[Is Year Before] = TRUE () )
+		formatString: +#,##0;-#,##0;0
+		displayFolder: Latest month
+
+	/// Latest month.
+	measure '52 Weeks (%) Now' = CALCULATE ( [52 Weeks or More (%)], 'Month'[Is Latest] = TRUE () )
+		formatString: 0.0%
+		displayFolder: Latest month
+
+	/// Latest month against the usual range.
+	measure 'Under 18 Compared With Usual' = CALCULATE ( SELECTEDVALUE ( Waits[Result 18] ), 'Month'[Is Latest] = TRUE () )
+		displayFolder: Latest month
+
+	/// Latest month against the usual range, by share of the list.
+	measure '52 Weeks Compared With Usual' = CALCULATE ( SELECTEDVALUE ( Waits[Result 52] ), 'Month'[Is Latest] = TRUE () )
+		displayFolder: Latest month
+
+	/// Green if better than usual, orange if worse.
+	measure 'Under 18 Colour' = SWITCH ( [Under 18 Compared With Usual], "Above usual range", "#2B7A4B", "Below usual range", "#C75B12", "#252423" )
+		displayFolder: Latest month
+
+	/// Green if better than usual, orange if worse.
+	measure '52 Weeks Colour' = SWITCH ( [52 Weeks Compared With Usual], "Below usual range", "#2B7A4B", "Above usual range", "#C75B12", "#252423" )
+		displayFolder: Latest month
+
+	/// 1 is the longest waiting list.
+	measure 'Size Rank' = IF ( HASONEVALUE ( Trust[Trust Code] ), RANKX ( ALL ( Trust ), [Waiting Now],, DESC ) )
+		formatString: 0
+		displayFolder: Other trusts
+
+	/// 1 is the highest share under 18 weeks.
+	measure 'Under 18 Rank' = IF ( HASONEVALUE ( Trust[Trust Code] ), RANKX ( ALL ( Trust ), [Under 18 Weeks Now],, DESC ) )
+		formatString: 0
+		displayFolder: Other trusts
+
+	/// 1 is the lowest share at 52 weeks or more.
+	measure '52 Weeks Rank' = IF ( HASONEVALUE ( Trust[Trust Code] ), RANKX ( ALL ( Trust ), [52 Weeks (%) Now],, ASC ) )
+		formatString: 0
+		displayFolder: Other trusts
+
+	/// Trusts with more than 5,000 waits in the latest month.
+	measure 'Trusts Compared' = COUNTROWS ( ALL ( Trust ) )
+		formatString: 0
+		displayFolder: Other trusts
+
+	/// Latest list for the trusts in the comparison charts.
+	measure 'Other Trust Waiting' =
+				VAR ThisTrust = TREATAS ( VALUES ( 'Other Trust'[Trust Code] ), Trust[Trust Code] )
+				RETURN
+				    CALCULATE ( [Waiting Now], ALL ( Trust ), ThisTrust )
+		formatString: #,##0
+		displayFolder: Other trusts
+
+	/// 1 for the chosen trust and the 19 trusts with the closest list size.
+	measure 'Similar Size' =
+				VAR ChosenSize = [Waiting Now]
+				VAR Gap = ABS ( [Other Trust Waiting] - ChosenSize )
+				VAR Gaps = ADDCOLUMNS ( ALL ( 'Other Trust' ), "@Gap", ABS ( [Other Trust Waiting] - ChosenSize ) )
+				RETURN
+				    IF ( HASONEVALUE ( Trust[Trust Code] ) && COUNTROWS ( FILTER ( Gaps, [@Gap] < Gap ) ) < 20, 1 )
+		formatString: 0
+		displayFolder: Other trusts
+
+	/// Latest month, for trusts of a similar size.
+	measure 'Other Trust Under 18 Weeks' = IF ( [Similar Size] = 1, CALCULATE ( [Under 18 Weeks Now], ALL ( Trust ), TREATAS ( VALUES ( 'Other Trust'[Trust Code] ), Trust[Trust Code] ) ) )
+		formatString: 0.0%
+		displayFolder: Other trusts
+
+	/// Latest month, for trusts of a similar size.
+	measure 'Other Trust 52 Weeks (%)' = IF ( [Similar Size] = 1, CALCULATE ( [52 Weeks (%) Now], ALL ( Trust ), TREATAS ( VALUES ( 'Other Trust'[Trust Code] ), Trust[Trust Code] ) ) )
+		formatString: 0.0%
+		displayFolder: Other trusts
+
+	/// Highlights the chosen trust.
+	measure 'Under 18 Bar Colour' = IF ( SELECTEDVALUE ( 'Other Trust'[Trust Code] ) = SELECTEDVALUE ( Trust[Trust Code] ), "#1F5A96", "#C3CAD3" )
+		displayFolder: Other trusts
+
+	/// Highlights the chosen trust.
+	measure '52 Weeks Bar Colour' = IF ( SELECTEDVALUE ( 'Other Trust'[Trust Code] ) = SELECTEDVALUE ( Trust[Trust Code] ), "#C75B12", "#C3CAD3" )
+		displayFolder: Other trusts
+
+	/// Name of the latest month.
+	measure 'Latest Month' = CALCULATE ( SELECTEDVALUE ( 'Month'[Month Name] ), 'Month'[Is Latest] = TRUE () )
+		displayFolder: Titles
+
+	/// Follows the specialty you click.
+	measure 'Specialty Waiting Title' = SELECTEDVALUE ( Specialty[Specialty], "All specialties" ) & ": waiting list"
+		displayFolder: Titles
+
+	/// Follows the specialty you click.
+	measure 'Specialty Under 18 Title' = SELECTEDVALUE ( Specialty[Specialty], "All specialties" ) & ": share under 18 weeks"
+		displayFolder: Titles
+
+	/// Shows the latest month.
+	measure 'Specialty Table Title' = "Specialties in " & [Latest Month]
+		displayFolder: Titles
+
+	/// Rank out of all trusts compared.
+	measure 'Under 18 Rank Text' = [Under 18 Rank] & " of " & [Trusts Compared]
+		displayFolder: Titles
+
+	/// Rank out of all trusts compared.
+	measure 'Size Rank Text' = [Size Rank] & " of " & [Trusts Compared]
+		displayFolder: Titles
+
+	/// Rank out of all trusts compared.
+	measure '52 Weeks Rank Text' = [52 Weeks Rank] & " of " & [Trusts Compared]
+		displayFolder: Titles
+
+	column 'Month End'
+		dataType: dateTime
+		isHidden
+		formatString: mmm yyyy
+		summarizeBy: none
+		sourceColumn: Month End
+
+	column 'Trust Code'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Trust Code
+
+	column 'Specialty Code'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Specialty Code
+
+	column 'Waiting Count'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Waiting Count
+
+	column 'Within 18 Weeks'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Within 18 Weeks
+
+	column 'Over 52 Weeks'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Over 52 Weeks
+
+	column 'New Pathways'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: New Pathways
+
+	column 'Treated Count'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Treated Count
+
+	column 'Usual Line'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Usual Line
+
+	column 'Low Line'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Low Line
+
+	column 'High Line'
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: High Line
+
+	column 'Result 18'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Result 18
+
+	column 'Result 52'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Result 52
+
+	partition Waits = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "HospitalWaits"),
+				    View = Source{[Schema = "report", Item = "dashboard_waits"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"month_end", "Month End"}, {"trust_code", "Trust Code"}, {"specialty_code", "Specialty Code"}, {"waiting", "Waiting Count"}, {"within_18_weeks", "Within 18 Weeks"}, {"over_52_weeks", "Over 52 Weeks"}, {"new_pathways", "New Pathways"}, {"treated", "Treated Count"}, {"usual_18", "Usual Line"}, {"low_18", "Low Line"}, {"high_18", "High Line"}, {"result_18", "Result 18"}, {"result_52", "Result 52"}})
+				in
+				    Renamed
