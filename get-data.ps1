@@ -1,5 +1,6 @@
 # Downloads the monthly files listed in data/files.csv from NHS England and unzips them (about 230 MB, 5.5 GB unzipped).
 # To add a month, add its link to data/files.csv, or put the zip in the data folder named like 2026-10.zip.
+# To swap in a corrected file, change its link and delete that month's zip and CSV first.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow while it draws a progress bar
 Add-Type -AssemblyName System.IO.Compression.FileSystem

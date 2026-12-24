@@ -1,12 +1,12 @@
 # Hospital waiting times
 
-This project looks at how long people wait for hospital treatment in England, using University Hospital Southampton as the example. It loads 64 monthly files from NHS England into SQL Server, about 74 million rows, and shows them in a Power BI report. You can switch the report to any of 130 NHS trusts.
+This project looks at how long people wait for hospital treatment in England, using University Hospital Southampton as the example. It loads 64 monthly files from NHS England into SQL Server, about 74 million rows, and shows them in a Power BI report. You can switch the report to any of the 130 NHS trusts with more than 5,000 waits.
 
-It also forecasts the waiting list six months ahead, and writes a [one-page summary](docs/monthly-summary-RHM-2026-09.docx) in Word for each trust.
+It also forecasts the waiting list six months ahead for 121 of them, and writes a [one-page summary](docs/monthly-summary-RHM-2026-09.docx) in Word for any trust.
 
 ## What I found
 
-Southampton's waiting list reached 64,802 in September 2026, the longest since the data starts in April 2021. It was 63,160 a year earlier. The share waiting less than 18 weeks still improved, from 61.0% to 64.0%, though the NHS standard is 92%.
+Southampton's waiting list reached 64,802 in September 2026, the longest in the months I have, which start in April 2021. It was 63,160 a year earlier. The share waiting less than 18 weeks still improved, from 61.0% to 64.0%, though the NHS standard is 92%.
 
 Out of the 130 trusts, Southampton has the 36th longest list. It ranks 87th for the share under 18 weeks. For the share waiting a year or more it ranks 113th, where 1st is the lowest.
 
@@ -27,7 +27,7 @@ A shorter list doesn't always mean more people were treated. In March 2026 the l
 
 I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. None did, so the report assumes no change and shows a range around it.
 
-These are the average errors for the waiting list across all trusts, in months the methods hadn't seen:
+These are the average errors for the waiting list, in months the methods hadn't seen:
 
 | Method | 1 month ahead | 3 months | 6 months |
 |---|---|---|---|
@@ -36,7 +36,7 @@ These are the average errors for the waiting list across all trusts, in months t
 | Smoothing | 2.0% | 4.1% | 6.2% |
 | Trend | 1.9% | 4.3% | 7.7% |
 
-For Southampton the range for March 2027 is 59,200 to 70,300. The ranges are meant to hold 80% of results, and in the test they held 78% to 82%.
+For Southampton the range for March 2027 is 59,200 to 70,300. The ranges are meant to hold 80% of results. In the test the waiting list ranges held 78% to 82%, and the ones for the share under 18 weeks held only 70% to 78%.
 
 ## Notes on the data
 
@@ -44,7 +44,7 @@ The figures count waits, not people, because one person can be on more than one 
 
 June and July 2026 are missing, because I couldn't find links to those files. NHS England also corrects its figures later. I used the corrected file where I could find it, so a few recent months may still change.
 
-Some trusts merge or start sending more data, and their list jumps. The forecast starts again after a change of more than 15%, and the Word summary warns the reader.
+Some trusts merge or start sending more data, and their list jumps. After a jump of more than 15%, the forecast ignores the months before it and the Word summary warns the reader. A trust needs two years of figures since then to get a forecast, so nine of the 130 don't have one. The errors above also leave out results that came after a jump.
 
 ## Run it
 
@@ -59,7 +59,7 @@ This connects to `localhost` with your Windows login and rebuilds a database cal
 
 For the report, open `power-bi/HospitalWaits.pbip` in Power BI Desktop and choose **Refresh**. A local server without a trusted certificate brings up a message about encryption. The server name is under **Transform data > Edit parameters**.
 
-The forecast and the Word summary need Python and the Microsoft ODBC driver:
+The forecast and the Word summary need Python 3.11 to 3.14 and the Microsoft ODBC driver:
 
 ```powershell
 pip install -r forecast/requirements.txt -r automation/requirements.txt
@@ -67,7 +67,7 @@ python forecast/forecast.py --server localhost
 python automation/monthly_summary.py --trust RHM
 ```
 
-`RHM` is Southampton's code. Use `--all` for every trust, which takes about 20 seconds. After a new forecast, run `run-all.ps1` again to load it.
+`RHM` is Southampton's code. Use `--all` for every trust, which takes about 20 seconds. For another server, add `--server <name>`. After a new forecast, run `run-all.ps1 -ForecastOnly` to load it.
 
 ## How it works
 
@@ -84,9 +84,9 @@ flowchart LR
     H --> G
 ```
 
-Each file has 121 columns, one for every week of waiting up to two years. The load turns those into rows. Before a month goes in, it has to be the right month, list nothing twice and match the totals printed in the file. If it fails, it is refused and the old figures stay. A corrected file replaces its month, and the same file is never loaded twice.
+Each file has 121 columns, and 105 of them are counts for each week of waiting. The load turns those into rows. Before a month goes in, it has to be the right month, list nothing twice and match the totals printed in the file. If it fails, it is refused and the old figures stay. A corrected file replaces its month, and the same file is never loaded twice.
 
-A month that falls outside the usual range is marked in the report. The range is an XmR chart: the average of 12 earlier months, plus and minus 2.66 times the average change from one month to the next.
+The charts show each trust's usual range, and the specialty table colours figures outside it in the latest month. The range is an XmR chart: the average of 12 earlier months, plus and minus 2.66 times the average change from one month to the next.
 
 ### Speed
 
