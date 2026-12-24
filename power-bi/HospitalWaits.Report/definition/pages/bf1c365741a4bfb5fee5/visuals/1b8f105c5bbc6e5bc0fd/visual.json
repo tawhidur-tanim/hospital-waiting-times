@@ -196,7 +196,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -599,7 +599,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'The dashed lines show the usual range.'"
+                  "Value": "'The dashed lines show the usual range and the dotted line its average.'"
                 }
               }
             },

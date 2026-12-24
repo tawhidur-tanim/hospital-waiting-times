@@ -196,7 +196,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -594,7 +594,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'The dashed lines show the usual range. The NHS standard is 92%.'"
+                  "Value": "'The dashed lines show the usual range and the dotted line its average. The NHS standard is 92%.'"
                 }
               }
             },

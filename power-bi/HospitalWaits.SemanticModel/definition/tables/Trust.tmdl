@@ -19,7 +19,8 @@ table Trust
 				    Source = Sql.Database(Server, "HospitalWaits"),
 				    View = Source{[Schema = "report", Item = "dashboard_trust"]}[Data],
 				    Renamed = Table.RenameColumns(View, {{"trust_code", "Trust Code"}, {"trust", "Trust"}}),
-				    // The published names are in capitals.
-				    Tidy = Table.TransformColumns(Renamed, {{"Trust", each Text.Replace(Text.Replace(Text.Replace(Text.Replace(Text.Proper(_), "Nhs", "NHS"), " And ", " and "), " Of ", " of "), "'S", "'s"), type text}})
+				    // The published names are in capitals and long. "University Hospital Southampton NHS Foundation Trust" becomes "University Hospital Southampton".
+				    Short = each Text.Replace(Text.Replace(_, " NHS FOUNDATION TRUST", ""), " NHS TRUST", ""),
+				    Tidy = Table.TransformColumns(Renamed, {{"Trust", each Text.Replace(Text.Replace(Text.Replace(Text.Replace(Text.Proper(Text.TrimEnd(Short(_), ",")), "Nhs", "NHS"), " And ", " and "), " Of ", " of "), "'S", "'s"), type text}})
 				in
 				    Tidy
