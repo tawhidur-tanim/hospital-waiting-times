@@ -1,5 +1,39 @@
 USE HospitalWaits;
 GO
+-- Adds new organisations and specialties.
+CREATE OR ALTER PROCEDURE etl.add_names
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT dw.dim_provider (provider_code, provider_name)
+    SELECT provider_code, COALESCE(MAX(provider_name), provider_code) FROM staging.rtt_file AS n
+    WHERE NOT EXISTS (SELECT 1 FROM dw.dim_provider AS d WHERE d.provider_code = n.provider_code) GROUP BY provider_code;
+
+    INSERT dw.dim_commissioner (commissioner_code, commissioner_name)
+    SELECT commissioner_code, COALESCE(MAX(commissioner_name), commissioner_code) FROM staging.rtt_file AS n
+    WHERE NOT EXISTS (SELECT 1 FROM dw.dim_commissioner AS d WHERE d.commissioner_code = n.commissioner_code) GROUP BY commissioner_code;
+
+    INSERT dw.dim_specialty (specialty_code, specialty_name)
+    SELECT DISTINCT specialty_code, REPLACE(REPLACE(REPLACE(specialty_name, ' Service', ''), 'Other - ', 'Other '), 'Total', 'All specialties')
+    FROM staging.rtt_file AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_specialty AS d WHERE d.specialty_code = n.specialty_code);
+END;
+GO
+-- Organisations change their names. This keeps the newest one, so it does nothing when an older month is loaded again.
+CREATE OR ALTER PROCEDURE etl.update_names @month_key INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Loaded' AND month_key > @month_key) RETURN;
+    UPDATE d SET provider_name = n.name
+    FROM dw.dim_provider AS d
+    JOIN (SELECT provider_code, MAX(provider_name) AS name FROM staging.rtt_file GROUP BY provider_code) AS n ON n.provider_code = d.provider_code
+    WHERE d.provider_name <> n.name;
+    UPDATE d SET commissioner_name = n.name
+    FROM dw.dim_commissioner AS d
+    JOIN (SELECT commissioner_code, MAX(commissioner_name) AS name FROM staging.rtt_file GROUP BY commissioner_code) AS n ON n.commissioner_code = d.commissioner_code
+    WHERE d.commissioner_name <> n.name;
+END;
+GO
 -- Loads one monthly file. The month is built and checked to one side, then swapped in, so a report never sees half a month.
 -- A file that has already been loaded is skipped. A revised file replaces the month.
 CREATE OR ALTER PROCEDURE etl.load_month @month_key INT, @file NVARCHAR(260)
@@ -7,10 +41,11 @@ AS
 BEGIN
     SET NOCOUNT, XACT_ABORT ON;
     DECLARE @id INT, @sql NVARCHAR(MAX), @hash BINARY(32), @partition INT = $PARTITION.by_month(@month_key), @message NVARCHAR(2000);
+    DECLARE @path NVARCHAR(600) = N'N''' + REPLACE(@file, '''', '''''') + N'''';
     INSERT etl.load_file (month_key, file_name) VALUES (@month_key, @file);
     SET @id = SCOPE_IDENTITY();
     BEGIN TRY
-        SET @sql = N'SELECT @h = HASHBYTES(''SHA2_256'', BulkColumn) FROM OPENROWSET(BULK ' + QUOTENAME(@file, '''') + N', SINGLE_BLOB) AS f;';
+        SET @sql = N'SELECT @h = HASHBYTES(''SHA2_256'', BulkColumn) FROM OPENROWSET(BULK ' + @path + N', SINGLE_BLOB) AS f;';
         EXEC sys.sp_executesql @sql, N'@h BINARY(32) OUTPUT', @h = @hash OUTPUT;
         IF @hash = (SELECT TOP (1) file_hash FROM etl.load_file WHERE month_key = @month_key AND status = 'Loaded' ORDER BY load_id DESC)
         BEGIN
@@ -19,7 +54,7 @@ BEGIN
         END;
 
         TRUNCATE TABLE staging.rtt_file;
-        SET @sql = N'BULK INSERT staging.rtt_file FROM ' + QUOTENAME(@file, '''')
+        SET @sql = N'BULK INSERT staging.rtt_file FROM ' + @path
                  + N' WITH (FORMAT = ''CSV'', FIRSTROW = 2, ROWTERMINATOR = ''0x0a'', TABLOCK);';
         EXEC sys.sp_executesql @sql;
         DECLARE @file_rows INT = (SELECT COUNT(*) FROM staging.rtt_file);
@@ -36,7 +71,7 @@ BEGIN
         IF EXISTS (SELECT 1 FROM staging.rtt_file GROUP BY provider_code, commissioner_code, part_type, specialty_code HAVING COUNT(*) > 1)
             THROW 50004, 'The file has the same row twice.', 1;
 
-        EXEC etl.load_names;
+        EXEC etl.add_names;
 
         -- Turn the 105 weekly columns into rows. The specialty total (C_999) is left out here and used as a check below.
         TRUNCATE TABLE dw.fact_pathways_new;
@@ -78,6 +113,7 @@ BEGIN
         UPDATE etl.load_file SET status = 'Loaded', file_hash = @hash, file_rows = @file_rows, fact_rows = @fact_rows, finished_at = SYSDATETIME(),
                waiting = (SELECT SUM(pathways) FROM dw.fact_pathways WHERE month_key = @month_key AND pathway_type_key = 1)
         WHERE load_id = @id;
+        EXEC etl.update_names @month_key;
         COMMIT;
     END TRY
     BEGIN CATCH
@@ -86,25 +122,5 @@ BEGIN
         UPDATE etl.load_file SET status = 'Refused', finished_at = SYSDATETIME(), error_message = @message WHERE load_id = @id;
         THROW;
     END CATCH;
-END;
-GO
--- Adds new organisations and specialties, and keeps the newest name for each.
-CREATE OR ALTER PROCEDURE etl.load_names
-AS
-BEGIN
-    SET NOCOUNT ON;
-    SELECT provider_code AS code, COALESCE(MAX(provider_name), provider_code) AS name INTO #providers FROM staging.rtt_file GROUP BY provider_code;
-    UPDATE d SET provider_name = n.name FROM dw.dim_provider AS d JOIN #providers AS n ON n.code = d.provider_code WHERE d.provider_name <> n.name;
-    INSERT dw.dim_provider (provider_code, provider_name)
-    SELECT code, name FROM #providers AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_provider AS d WHERE d.provider_code = n.code);
-
-    SELECT commissioner_code AS code, COALESCE(MAX(commissioner_name), commissioner_code) AS name INTO #commissioners FROM staging.rtt_file GROUP BY commissioner_code;
-    UPDATE d SET commissioner_name = n.name FROM dw.dim_commissioner AS d JOIN #commissioners AS n ON n.code = d.commissioner_code WHERE d.commissioner_name <> n.name;
-    INSERT dw.dim_commissioner (commissioner_code, commissioner_name)
-    SELECT code, name FROM #commissioners AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_commissioner AS d WHERE d.commissioner_code = n.code);
-
-    INSERT dw.dim_specialty (specialty_code, specialty_name)
-    SELECT DISTINCT specialty_code, REPLACE(REPLACE(REPLACE(specialty_name, ' Service', ''), 'Other - ', 'Other '), 'Total', 'All specialties')
-    FROM staging.rtt_file AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_specialty AS d WHERE d.specialty_code = n.specialty_code);
 END;
 GO
