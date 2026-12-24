@@ -292,8 +292,8 @@ def main():
 
     forecast, backtest, _ = run(load_history(args), args.trust)
     OUTPUT.mkdir(exist_ok=True)
-    forecast.round(2).to_csv(OUTPUT / "forecast.csv", index=False)
-    backtest.round(4).to_csv(OUTPUT / "backtest.csv", index=False)
+    forecast.round(2).to_csv(OUTPUT / "forecast.csv", index=False, lineterminator="\n")
+    backtest.round(4).to_csv(OUTPUT / "backtest.csv", index=False, lineterminator="\n")
     print_summary(forecast, backtest, args.trust)
 
 
