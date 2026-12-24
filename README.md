@@ -1,0 +1,132 @@
+# Hospital waiting times
+
+This project looks at how long people wait for hospital treatment in England, using University Hospital Southampton as the example. It loads 64 monthly files from NHS England into SQL Server, about 74 million rows, and shows them in a Power BI report. You can switch the report to any of 130 NHS trusts.
+
+It also forecasts the waiting list six months ahead, and writes a [one-page summary](docs/monthly-summary-RHM-2026-09.docx) in Word for each trust.
+
+## What I found
+
+Southampton's waiting list reached 64,802 in September 2026, the longest since the data starts in April 2021. It was 63,160 a year earlier. The share waiting less than 18 weeks still improved, from 61.0% to 64.0%, though the NHS standard is 92%.
+
+Out of the 130 trusts, Southampton has the 36th longest list. It ranks 87th for the share under 18 weeks. For the share waiting a year or more it ranks 113th, where 1st is the lowest.
+
+The total hides some big differences between specialties. In the year to September 2026:
+
+| Specialty | Waiting list | Under 18 weeks | 52 weeks or more |
+|---|---|---|---|
+| Neurology | 5,520 to 6,423 | 60.8% to 59.2% | 0 to 214 |
+| Ophthalmology | 6,151 to 7,286 | 71.7% to 66.8% | 49 to 121 |
+| Oral Surgery | 3,365 to 2,009 | 36.7% to 56.1% | 436 to 91 |
+| Urology | 3,347 to 2,127 | 48.6% to 61.3% | 285 to 98 |
+
+Neurology added 1,589 new waits in September 2026 and treated 1,182.
+
+A shorter list doesn't always mean more people were treated. In March 2026 the list fell by 3,024. The trust treated only 840 more than it added, so about 2,184 came off for another reason. The published figures don't say why.
+
+## The forecast
+
+I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. None did, so the report assumes no change and shows a range around it.
+
+These are the average errors for the waiting list across all trusts, in months the methods hadn't seen:
+
+| Method | 1 month ahead | 3 months | 6 months |
+|---|---|---|---|
+| No change | 1.8% | 3.7% | 5.7% |
+| Machine learning | 1.8% | 3.5% | 5.7% |
+| Smoothing | 2.0% | 4.1% | 6.2% |
+| Trend | 1.9% | 4.3% | 7.7% |
+
+For Southampton the range for March 2027 is 59,200 to 70,300. The ranges are meant to hold 80% of results, and in the test they held 78% to 82%.
+
+## Notes on the data
+
+The figures count waits, not people, because one person can be on more than one list.
+
+June and July 2026 are missing, because I couldn't find links to those files. NHS England also corrects its figures later. I used the corrected file where I could find it, so a few recent months may still change.
+
+Some trusts merge or start sending more data, and their list jumps. The forecast starts again after a change of more than 15%, and the Word summary warns the reader.
+
+## Run it
+
+You need SQL Server 2019 or later, `sqlcmd` and about 10 GB of free disk. SQL Server must be able to read the project folder.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File get-data.ps1
+powershell -ExecutionPolicy Bypass -File run-all.ps1
+```
+
+This connects to `localhost` with your Windows login and rebuilds a database called `HospitalWaits`. For another server, add `-Server <name>` to the second command.
+
+For the report, open `power-bi/HospitalWaits.pbip` in Power BI Desktop and choose **Refresh**. A local server without a trusted certificate brings up a message about encryption. The server name is under **Transform data > Edit parameters**.
+
+The forecast and the Word summary need Python and the Microsoft ODBC driver:
+
+```powershell
+pip install -r forecast/requirements.txt -r automation/requirements.txt
+python forecast/forecast.py --server localhost
+python automation/monthly_summary.py --trust RHM
+```
+
+`RHM` is Southampton's code. Use `--all` for every trust, which takes about 20 seconds. After a new forecast, run `run-all.ps1` again to load it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[64 monthly CSV files] --> B[staging.rtt_file]
+    B -->|checks| C[dw.fact_pathways<br>74 million rows]
+    C --> D[dw.trust_month<br>170,000 rows]
+    D --> E[report views]
+    E --> F[Power BI report]
+    E --> G[Word summary]
+    E --> H[Python forecast]
+    H --> F
+    H --> G
+```
+
+Each file has 121 columns, one for every week of waiting up to two years. The load turns those into rows. Before a month goes in, it has to be the right month, list nothing twice and match the totals printed in the file. If it fails, it is refused and the old figures stay. A corrected file replaces its month, and the same file is never loaded twice.
+
+A month that falls outside the usual range is marked in the report. The range is an XmR chart: the average of 12 earlier months, plus and minus 2.66 times the average change from one month to the next.
+
+### Speed
+
+I put the same 74 million rows in three kinds of table and timed two questions. The figures are the middle of five runs on SQL Server 2019 in a container.
+
+| Table | One trust, all months | Every trust, all months | Size |
+|---|---|---|---|
+| Plain | 999 ms | 1,551 ms | 1,716 MB |
+| Indexed for the first question | 57 ms | 1,981 ms | 2,293 MB |
+| Columnstore, one partition a month | 60 ms | 330 ms | 217 MB |
+
+The project uses the columnstore table. Loading all 64 months took 15 minutes. The script is in [`performance`](performance/compare_designs.sql).
+
+### Tables
+
+```mermaid
+erDiagram
+    dim_month ||--o{ fact_pathways : "month_key"
+    dim_provider ||--o{ fact_pathways : "provider_key"
+    dim_commissioner ||--o{ fact_pathways : "commissioner_key"
+    dim_specialty ||--o{ fact_pathways : "specialty_key"
+    dim_pathway_type ||--o{ fact_pathways : "pathway_type_key"
+    dim_month ||--o{ trust_month : "month_key"
+    dim_provider ||--o{ trust_month : "provider_key"
+    dim_specialty ||--o{ trust_month : "specialty_key"
+```
+
+| Table | One row for each |
+|---|---|
+| `dw.fact_pathways` | month, provider, commissioner, specialty, type and week of waiting |
+| `dw.trust_month` | NHS trust, specialty and month |
+| `dw.forecast` | trust, measure and month ahead |
+| `etl.load_file` | file loaded, skipped or refused, with the reason |
+
+The columns are explained in the [data dictionary](docs/data-dictionary.md).
+
+### Checks
+
+`run-all.ps1` stops if a check fails. One script compares Southampton's figures with a separate calculation straight from the CSV files. The other tries files with a wrong month, a wrong total and a repeated row, and makes sure each is refused.
+
+## Data source
+
+NHS England, [Consultant-led referral to treatment waiting times](https://www.england.nhs.uk/statistics/statistical-work-areas/rtt-waiting-times/). The files hold totals, with no patient records. Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
