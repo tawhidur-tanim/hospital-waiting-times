@@ -4,6 +4,12 @@ This project looks at how long people wait for hospital treatment in England, us
 
 It also forecasts the waiting list six months ahead for 121 of them, and writes a [one-page summary](docs/monthly-summary-RHM-2026-09.docx) in Word for any trust.
 
+![Power BI page on Southampton's waiting list, with the forecast and the share under 18 weeks](docs/power-bi-waiting-list.png)
+
+![Power BI page comparing Southampton's specialties](docs/power-bi-specialties.png)
+
+![Power BI page comparing Southampton with 19 trusts of a similar size](docs/power-bi-other-trusts.png)
+
 ## What I found
 
 Southampton's waiting list reached 64,802 in September 2026, the longest in the months I have, which start in April 2021. It was 63,160 a year earlier. The share waiting less than 18 weeks still improved, from 61.0% to 64.0%, though the NHS standard is 92%.
