@@ -88,9 +88,11 @@ BEGIN
             JOIN dw.dim_pathway_type AS t ON t.file_code = r.part_type
             CROSS APPLY (VALUES ' + @columns + N',
                                 (NULL, IIF(r.part_type = ''Part_3'', r.total_all, r.unknown_start))) AS w (weeks_waited, pathways)
-            WHERE r.specialty_code <> ''C_999'' AND w.pathways <> ''0'' AND w.pathways <> '''';';
+            WHERE r.specialty_code <> ''C_999'' AND w.pathways <> ''0'' AND w.pathways <> ''''
+            OPTION (MAXDOP 4);';   -- SQL Server only compresses parts of 102,400 rows or more. Split between more cores, a month falls below that.
         EXEC sys.sp_executesql @sql, N'@month_key INT', @month_key;
         DECLARE @fact_rows INT = @@ROWCOUNT;
+        ALTER INDEX cci_fact_pathways_new ON dw.fact_pathways_new REORGANIZE PARTITION = @partition WITH (COMPRESS_ALL_ROW_GROUPS = ON);   -- compresses anything left over
 
         -- Every provider, commissioner and part must add up to the total row in the file.
         IF EXISTS (

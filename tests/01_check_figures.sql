@@ -31,5 +31,10 @@ IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
     THROW 50102, 'A trust total does not match its specialties.', 1;
 
 IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused') THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
+
+-- The big table is only small and fast if all of it is compressed.
+IF EXISTS (SELECT 1 FROM sys.dm_db_column_store_row_group_physical_stats
+           WHERE object_id = OBJECT_ID('dw.fact_pathways') AND state_desc IN ('OPEN', 'CLOSED') AND total_rows > 0)
+    THROW 50104, 'Part of dw.fact_pathways is not compressed.', 1;
 PRINT 'Figures checked.';
 GO
