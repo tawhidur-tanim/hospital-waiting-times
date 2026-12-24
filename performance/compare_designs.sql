@@ -1,5 +1,6 @@
 -- Runs the same question against three designs of the big table: a plain table, the same table with an index made for the question,
--- and the compressed columnstore table the project uses. Not part of run-all.ps1. It needs about 5 GB of free disk for a few minutes.
+-- and the compressed columnstore table the project uses. Not part of run-all.ps1. It can take 15 minutes and needs about 10 GB of free disk.
+-- The database files stay bigger afterwards. Run run-all.ps1 again to get the space back.
 USE HospitalWaits;
 GO
 SET NOCOUNT ON;
