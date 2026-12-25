@@ -1,9 +1,9 @@
 -- Southampton's figures. check_from_csv.py works them out separately from the CSV files.
-USE HospitalWaits;
-GO
-SET NOCOUNT ON;
-DECLARE @expected TABLE (month_key INT, specialty_code VARCHAR(10), waiting INT, within_18_weeks INT, over_52_weeks INT, new_pathways INT, treated INT);
-INSERT @expected VALUES
+use HospitalWaits;
+go
+set nocount on;
+declare @expected table (month_key int, specialty_code varchar(10), waiting int, within_18_weeks int, over_52_weeks int, new_pathways int, treated int);
+insert @expected values
     (202104, 'C_130', 5982, 3606, 504, 1456, 1066),
     (202104, 'C_400', 2055, 1764, 21, 746, 475),
     (202104, 'C_999', 37613, 25009, 3108, 10632, 9655),
@@ -19,26 +19,26 @@ INSERT @expected VALUES
     (202609, 'C_130', 7286, 4864, 121, 2097, 1768),
     (202609, 'C_400', 6423, 3803, 214, 1589, 1182),
     (202609, 'C_999', 64802, 41454, 1680, 17374, 16232);
-IF EXISTS (SELECT month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated FROM @expected
-           EXCEPT
-           SELECT month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated FROM report.trust_month WHERE provider_code = 'RHM')
-    THROW 50101, 'The Southampton figures do not match the ones worked out separately.', 1;
+if exists (select month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated from @expected
+           except
+           select month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated from report.trust_month where provider_code = 'RHM')
+    throw 50101, 'The Southampton figures do not match the ones worked out separately.', 1;
 
-IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
-           HAVING SUM(IIF(specialty_code = 'C_999', waiting, 0)) <> SUM(IIF(specialty_code = 'C_999', 0, waiting))
-               OR SUM(IIF(specialty_code = 'C_999', treated, 0)) <> SUM(IIF(specialty_code = 'C_999', 0, treated)))
-    THROW 50102, 'A trust total does not match its specialties.', 1;
+if exists (select 1 from report.trust_month group by month_key, provider_code
+           having sum(iif(specialty_code = 'C_999', waiting, 0)) <> sum(iif(specialty_code = 'C_999', 0, waiting))
+               or sum(iif(specialty_code = 'C_999', treated, 0)) <> sum(iif(specialty_code = 'C_999', 0, treated)))
+    throw 50102, 'A trust total does not match its specialties.', 1;
 
 -- only the last try for each month counts
-IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused' AND load_id IN (SELECT MAX(load_id) FROM etl.load_file GROUP BY month_key))
-    THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
+if exists (select 1 from etl.load_file where status = 'Refused' and load_id in (select max(load_id) from etl.load_file group by month_key))
+    throw 50103, 'A monthly file was refused. See etl.load_file.', 1;
 
 -- raise this number when you add a month to data/files.csv
-IF (SELECT COUNT(DISTINCT month_key) FROM etl.load_file WHERE status = 'Loaded') < 64 THROW 50105, 'Some months are missing. Check the data folder.', 1;
+if (select count(distinct month_key) from etl.load_file where status = 'Loaded') < 64 throw 50105, 'Some months are missing. Check the data folder.', 1;
 
 -- about four times the size if this goes wrong
-IF EXISTS (SELECT 1 FROM sys.dm_db_column_store_row_group_physical_stats
-           WHERE object_id = OBJECT_ID('dw.fact_pathways') AND state_desc IN ('OPEN', 'CLOSED') AND total_rows > 0)
-    THROW 50104, 'Part of dw.fact_pathways is not compressed.', 1;
-PRINT 'Figures checked.';
-GO
+if exists (select 1 from sys.dm_db_column_store_row_group_physical_stats
+           where object_id = object_id('dw.fact_pathways') and state_desc in ('OPEN', 'CLOSED') and total_rows > 0)
+    throw 50104, 'Part of dw.fact_pathways is not compressed.', 1;
+print 'Figures checked.';
+go
