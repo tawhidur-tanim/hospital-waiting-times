@@ -32,6 +32,9 @@ IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
 
 IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused') THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
 
+-- A missing file is skipped without an error. data/files.csv lists 64 months, so raise this number when you add one.
+IF (SELECT COUNT(DISTINCT month_key) FROM etl.load_file WHERE status = 'Loaded') < 64 THROW 50105, 'Some months are missing. Check the data folder.', 1;
+
 -- The big table was about four times the size when parts of it weren't compressed.
 IF EXISTS (SELECT 1 FROM sys.dm_db_column_store_row_group_physical_stats
            WHERE object_id = OBJECT_ID('dw.fact_pathways') AND state_desc IN ('OPEN', 'CLOSED') AND total_rows > 0)
