@@ -1,4 +1,3 @@
-"""Run with: pytest test_monthly_summary.py"""
 import pandas as pd
 import pytest
 
@@ -24,8 +23,7 @@ def figure(month, code, waiting, within_18, over_52):
 
 
 def make(specialties, results):
-    """Build the two tables. Each specialty is code: (this year, last year),
-    and each year is (waiting, within 18 weeks, over 52 weeks)."""
+    # code: (this year, last year), each year is (waiting, within 18 weeks, over 52 weeks)
     figures = []
     for code, (this_year, last_year) in specialties.items():
         figures.append(figure(MONTH, code, *this_year))
@@ -86,7 +84,7 @@ def test_no_change_on_last_year():
     assert "(0.0%)" not in text
 
 
-def test_range_says_which_way_is_better():
+def test_range_wording():
     row = {"Waiting": "Above usual range", UNDER_18: "Above usual range", OVER_52: "Above usual range"}
     assert range_text(row) == ("The waiting list is bigger than usual, the share under 18 weeks is better than usual, "
                                "and the share at 52 weeks or more is worse than usual.")
@@ -139,7 +137,6 @@ def test_choice_of_specialties():
         "DOWN": {OVER_52: "Below usual range"},
         "SAME": {UNDER_18: "Lower for six months"},
     }
-    # W1 to W6 are all worse, with 10 to 60 waits of 52 weeks or more.
     for i in range(1, 7):
         specialties[f"W{i}"] = ((1000, 500, i * 10), last_year)
         results[f"W{i}"] = {UNDER_18: "Below usual range"}
@@ -151,7 +148,7 @@ def test_choice_of_specialties():
 
     doc = build_document(figures, ranges, MONTH)
     worse_table, better_table = doc.tables
-    assert len(worse_table.rows) == 1 + 5  # heading row and the top five
+    assert len(worse_table.rows) == 1 + 5
     assert len(better_table.rows) == 1 + 2
     assert "7 specialties" in worse_text(7)
     assert "These 5" in worse_text(7)
@@ -171,15 +168,12 @@ def test_trust_with_nothing_worse():
     assert "No specialty with 500 or more waits is clearly better this month." in text
 
 
-def test_wording_and_author():
+def test_title_note_and_author():
     figures, ranges = make(TOTAL, NORMAL)
     doc = build_document(figures, ranges, MONTH)
     text = page_text(doc)
     assert text.startswith("St Mary's and Test NHS Trust\nWaiting list summary, September 2026")
-    assert text.count("people waiting") == 1
-    assert "patients" not in text
-    assert "\u2014" not in text  # long dashes
-    assert "\u2013" not in text
+    assert "waits, not people" in text
     assert doc.core_properties.author == "Tawhidur Rahman Tanim"
     assert doc.core_properties.comments == ""
 

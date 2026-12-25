@@ -29,7 +29,6 @@ OVER_52 = "% waiting 52 weeks or more"
 BLUE = "#1F4E79"
 FORECAST = Path(__file__).parents[1] / "forecast" / "output" / "forecast.csv"
 
-# The published names for these are hard to read.
 GROUP_NAMES = {
     "X02": "Other medical services",
     "X03": "Other mental health services",
@@ -38,8 +37,7 @@ GROUP_NAMES = {
     "X06": "Other services",
 }
 
-# How to word each result from report.monthly_change. A longer list is bad,
-# but a bigger share under 18 weeks is good.
+# a longer list is bad, a bigger share under 18 weeks is good
 RANGE_WORDS = {
     "Waiting": {
         "Above usual range": "bigger than usual",
@@ -96,7 +94,7 @@ def load_data(args):
     if not month:
         month = connection.execute("SELECT MAX(month_key) FROM report.trust_month").fetchval()
 
-    # Month keys are yyyymm, so taking off 100 goes back a year.
+    # yyyymm, so minus 100 is a year back
     figures_query, figures_values = FIGURES, [month - 200, month]
     ranges_query, ranges_values = RANGES, [month]
     if args.trust:
@@ -136,14 +134,14 @@ def count_change(now, before):
 
 def point_change(now, before):
     size = f"{abs(now - before):.1f}"
-    if size == "0.0":  # too small to show, so don't say "up 0.0"
+    if size == "0.0":  # avoids "up 0.0"
         return "no change"
     direction = "up" if now > before else "down"
     return f"{direction} {size} points"
 
 
 def compare(figures, ranges, month):
-    """One row per specialty: this month, the same month last year and the usual range results."""
+    """One row per specialty, with last year's figures and the usual range results."""
     figures = figures.copy()
     waiting = figures["waiting"].where(figures["waiting"] > 0)  # avoids dividing by 0
     figures["under_18"] = 100 * figures["within_18_weeks"] / waiting
@@ -159,13 +157,12 @@ def compare(figures, ranges, month):
 
 
 def choose_specialties(table):
-    """Pick the specialties for the "to look at" and "getting better" tables."""
     is_specialty = table.index != "C_999"
     rows = table[is_specialty & (table["waiting"] >= MIN_SPECIALTY)].copy()
 
     worse = (rows[UNDER_18] == "Below usual range") | (rows[OVER_52] == "Above usual range")
 
-    # One share can be better while the other is worse. That only goes in the first table.
+    # one share can be better while the other is worse, which counts as worse
     better = (rows[UNDER_18] == "Above usual range") | (rows[OVER_52] == "Below usual range")
     under_18_held = rows["under_18"] >= rows["under_18_before"]
     over_52_held = rows["over_52"] <= rows["over_52_before"]
@@ -178,8 +175,7 @@ def choose_specialties(table):
 
 
 def range_text(row):
-    # Measures with the same wording share a part of the sentence:
-    # "the waiting list and the share under 18 weeks are within the usual range"
+    # measures with the same wording go in one part of the sentence
     groups = {}
     for measure, name in RANGE_NAMES.items():
         result = row[measure]
@@ -204,7 +200,6 @@ def range_text(row):
 
 
 def summary_text(row, month):
-    """The opening sentences on the whole trust."""
     last_year = month_name(month - 100)
     waiting = f"The waiting list had {row['waiting']:,.0f} waits at the end of {month_name(month)}"
     under_18 = f"Of these, {row['under_18']:.1f}% were under 18 weeks"
@@ -235,7 +230,7 @@ def summary_text(row, month):
 
 
 def jump_text(total, month):
-    """Warn about a jump in the list, often a merger, that makes last year hard to compare."""
+    """A big jump, such as a merger, makes last year hard to compare."""
     waiting = total.set_index("month_key")["waiting"].sort_index()
     waiting = waiting.loc[month - 100:]
     change = waiting.pct_change()
@@ -262,8 +257,8 @@ def forecast_text(forecast, trust, month):
     if rows.empty:
         return None
 
-    # Leave it out if the forecast was made from a different month. MonthEnd(2) from
-    # the 1st gives the end of the next month.
+    # skip a forecast made from another month
+    # MonthEnd(2) from the 1st is the end of the next month
     next_month_end = pd.to_datetime(str(month), format="%Y%m") + pd.offsets.MonthEnd(2)
     if pd.Timestamp(rows["month_end"].iloc[0]) != next_month_end:
         return None
@@ -277,7 +272,7 @@ def forecast_text(forecast, trust, month):
 
 
 def chart_data(total, month):
-    """The last 24 months. A missing month stays empty so the line breaks there."""
+    """Last 24 months. Missing ones stay empty so the line breaks there."""
     last = pd.to_datetime(str(month), format="%Y%m")
     months = pd.date_range(end=last, periods=24, freq="MS")
     dates = pd.to_datetime(total["month_key"].astype(str), format="%Y%m")
@@ -319,7 +314,6 @@ def draw_chart(waiting):
 
 
 def cell_texts(row):
-    """The three number cells for one specialty."""
     waiting = f"{row['waiting']:,.0f}"
     under_18 = f"{row['under_18']:.1f}%"
     over_52 = f"{row['over_52_weeks']:,.0f} ({row['over_52']:.1f}%)"
@@ -336,24 +330,20 @@ def cell_texts(row):
     ]
 
 
-def fill_cell(cell, text, bold, width):
-    cell.width = Cm(width)
-    paragraph = cell.paragraphs[0]
-    paragraph.paragraph_format.space_before = Pt(2)
-    paragraph.paragraph_format.space_after = Pt(2)
-    run = paragraph.add_run(text)
-    run.bold = bold
-    run.font.size = Pt(9.5)
-
-
 def fill_row(table_row, texts, bold):
     widths = [4.8, 3.8, 4.4, 4.4]
     for i, cell in enumerate(table_row.cells):
-        fill_cell(cell, texts[i], bold[i], widths[i])
+        cell.width = Cm(widths[i])
+        paragraph = cell.paragraphs[0]
+        paragraph.paragraph_format.space_before = Pt(2)
+        paragraph.paragraph_format.space_after = Pt(2)
+        run = paragraph.add_run(texts[i])
+        run.bold = bold[i]
+        run.font.size = Pt(9.5)
 
 
 def add_table(doc, rows, under_18_flag, over_52_flag):
-    """A figure is bold if its result matches the flag, which is why the specialty was picked."""
+    """Bold marks the figures that got the specialty into the table."""
     table = doc.add_table(rows=1, cols=4, style="Light List Accent 1")
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     headings = ["Specialty", "Waiting list", "Under 18 weeks", "52 weeks or more"]
@@ -398,17 +388,25 @@ def set_up_page(doc):
         doc.styles[name].paragraph_format.space_after = Pt(4)
 
 
+def add_small_text(doc, text):
+    paragraph = doc.add_paragraph()
+    run = paragraph.add_run(text)
+    run.font.size = Pt(9)
+    run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+    return paragraph
+
+
 def add_chart(doc, waiting):
     doc.add_heading(f"Waiting list, {waiting.index[0]:%B %Y} to {waiting.index[-1]:%B %Y}", 2)
     picture = doc.add_picture(draw_chart(waiting), width=Cm(17))
-    # python-docx has no setting for alt text, so write it straight into the XML.
+    # python-docx has no setting for alt text
     picture._inline.docPr.set("descr", f"Line chart of the waiting list, ending at {waiting.iloc[-1]:,.0f}")
 
     note = "The scale doesn't start at zero."
     missing = [f"{m:%B %Y}" for m in waiting.index[waiting.isna()]]
     if missing:
         note = f"There are no figures for {join(missing)}, so the line has a gap. " + note
-    small(doc, note)
+    add_small_text(doc, note)
 
 
 def build_document(figures, ranges, month, forecast=None):
@@ -447,9 +445,10 @@ def build_document(figures, ranges, month, forecast=None):
     else:
         doc.add_paragraph(f"No specialty with {MIN_SPECIALTY} or more waits is clearly better this month.")
 
-    end = small(doc, "These figures count waits, not people waiting, because one person can have more than one wait. "
-                     "The usual range comes from 12 earlier published months and leaves out the latest six. "
-                     "Source: NHS England referral to treatment data.")
+    end = add_small_text(
+        doc, "These figures count waits, not people waiting, because one person can have more than one wait. "
+             "The usual range comes from 12 earlier published months and leaves out the latest six. "
+             "Source: NHS England referral to treatment data.")
     end.paragraph_format.space_before = Pt(10)
 
     about = doc.core_properties
@@ -459,15 +458,6 @@ def build_document(figures, ranges, month, forecast=None):
     about.comments = ""  # python-docx puts its own note here
     about.created = about.modified = datetime.now()
     return doc
-
-
-def small(doc, text):
-    """Add a paragraph in small grey text."""
-    paragraph = doc.add_paragraph()
-    run = paragraph.add_run(text)
-    run.font.size = Pt(9)
-    run.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
-    return paragraph
 
 
 def main():
