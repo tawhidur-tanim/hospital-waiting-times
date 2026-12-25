@@ -1,13 +1,13 @@
 USE HospitalWaits;
 GO
--- Works out the monthly figures for every NHS trust and specialty. The reports read this table, not the 70 million row one.
+-- Fills dw.trust_month. The reports read that, because the big table has over 70 million rows.
 CREATE OR ALTER PROCEDURE report.refresh
 AS
 BEGIN
     SET NOCOUNT, XACT_ABORT ON;
     DECLARE @all TINYINT = (SELECT specialty_key FROM dw.dim_specialty WHERE specialty_code = 'C_999');
 
-    -- People waiting, by week, for each specialty and for all specialties together.
+    -- The second grouping set has no specialty, which gives the total for the trust (C_999).
     SELECT f.month_key, f.provider_key, COALESCE(f.specialty_key, @all) AS specialty_key, f.weeks_waited, SUM(f.pathways) AS pathways
     INTO #weeks
     FROM dw.fact_pathways AS f
@@ -15,7 +15,7 @@ BEGIN
     WHERE p.is_nhs_trust = 1 AND f.pathway_type_key = 1
     GROUP BY GROUPING SETS ((f.month_key, f.provider_key, f.specialty_key, f.weeks_waited), (f.month_key, f.provider_key, f.weeks_waited));
 
-    -- The median and 92nd percentile fall inside a week, so assume people are spread evenly through it.
+    -- For the median and 92nd percentile. They land part way through a week, so I assume the waits are spread evenly over it.
     SELECT month_key, provider_key, specialty_key, weeks_waited, pathways,
            SUM(pathways) OVER (PARTITION BY month_key, provider_key, specialty_key ORDER BY weeks_waited ROWS UNBOUNDED PRECEDING) AS running,
            SUM(pathways) OVER (PARTITION BY month_key, provider_key, specialty_key) AS waiting
@@ -56,8 +56,8 @@ SELECT m.month_key, m.month_end, p.provider_code, p.provider_name, s.specialty_c
        t.waiting, t.within_18_weeks, t.over_52_weeks, t.over_65_weeks, t.median_weeks, t.p92_weeks, t.new_pathways, t.treated,
        CAST(100.0 * t.within_18_weeks / NULLIF(t.waiting, 0) AS DECIMAL(5,2)) AS within_18_pct,
        CAST(100.0 * t.over_52_weeks   / NULLIF(t.waiting, 0) AS DECIMAL(5,2)) AS over_52_pct,
-       -- People can also leave the list without treatment, for example when a check finds they no longer need it.
-       -- That isn't published, so it is worked out from the rest. It needs the month before, or it is left empty.
+       -- Some people leave the list without treatment. That isn't published, so work it out from the other figures.
+       -- Empty if the month before is missing.
        IIF(DATEDIFF(MONTH, LAG(m.month_end) OVER (PARTITION BY t.provider_key, t.specialty_key ORDER BY t.month_key), m.month_end) = 1,
            LAG(t.waiting) OVER (PARTITION BY t.provider_key, t.specialty_key ORDER BY t.month_key) + t.new_pathways - t.treated - t.waiting, NULL) AS left_another_way
 FROM dw.trust_month AS t
@@ -65,8 +65,8 @@ JOIN dw.dim_month     AS m ON m.month_key = t.month_key
 JOIN dw.dim_provider  AS p ON p.provider_key = t.provider_key
 JOIN dw.dim_specialty AS s ON s.specialty_key = t.specialty_key;
 GO
--- Compares each month with the usual range (an XmR chart). The range comes from 12 published months and leaves out the latest six,
--- so a slow change can't hide by moving its own range.
+-- Compares each month with the usual range (an XmR chart). The latest six months are left out of the range,
+-- otherwise a slow change would move the range along with it. 2.66 is the standard XmR number.
 CREATE OR ALTER VIEW report.monthly_change AS
 WITH figures AS (
     SELECT t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.higher_is_better, x.value

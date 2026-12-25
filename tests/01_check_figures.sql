@@ -1,4 +1,4 @@
--- Figures for Southampton worked out from the NHS England files with a separate Python script, not with this database.
+-- Southampton's figures, worked out straight from the CSV files with a separate Python script.
 USE HospitalWaits;
 GO
 SET NOCOUNT ON;
@@ -24,7 +24,7 @@ IF EXISTS (SELECT month_key, specialty_code, waiting, within_18_weeks, over_52_w
            SELECT month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated FROM report.trust_month WHERE provider_code = 'RHM')
     THROW 50101, 'The Southampton figures do not match the ones worked out separately.', 1;
 
--- The figures for all specialties must be the sum of the specialties, for every trust and month.
+-- C_999 must be the sum of the other specialties.
 IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
            HAVING SUM(IIF(specialty_code = 'C_999', waiting, 0)) <> SUM(IIF(specialty_code = 'C_999', 0, waiting))
                OR SUM(IIF(specialty_code = 'C_999', treated, 0)) <> SUM(IIF(specialty_code = 'C_999', 0, treated)))
@@ -32,7 +32,7 @@ IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
 
 IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused') THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
 
--- The big table is only small and fast if all of it is compressed.
+-- The big table was about four times the size when parts of it weren't compressed.
 IF EXISTS (SELECT 1 FROM sys.dm_db_column_store_row_group_physical_stats
            WHERE object_id = OBJECT_ID('dw.fact_pathways') AND state_desc IN ('OPEN', 'CLOSED') AND total_rows > 0)
     THROW 50104, 'Part of dw.fact_pathways is not compressed.', 1;

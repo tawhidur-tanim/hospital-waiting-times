@@ -1,6 +1,5 @@
 USE HospitalWaits;
 GO
--- Adds new organisations and specialties.
 CREATE OR ALTER PROCEDURE etl.add_names
 AS
 BEGIN
@@ -18,7 +17,7 @@ BEGIN
     FROM staging.rtt_file AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_specialty AS d WHERE d.specialty_code = n.specialty_code);
 END;
 GO
--- Organisations change their names. This keeps the newest one, so it does nothing when an older month is loaded again.
+-- Organisations change their names. Does nothing if a later month is already loaded, so an old file can't bring back an old name.
 CREATE OR ALTER PROCEDURE etl.update_names @month_key INT
 AS
 BEGIN
@@ -34,8 +33,8 @@ BEGIN
     WHERE d.commissioner_name <> n.name;
 END;
 GO
--- Loads one monthly file. The month is built and checked to one side, then swapped in, so a report never sees half a month.
--- A file that has already been loaded is skipped. A revised file replaces the month.
+-- Loads one monthly file. The month is swapped in at the end, so reports never see half of it.
+-- Loading the same file again does nothing. A revised file replaces the month.
 CREATE OR ALTER PROCEDURE etl.load_month @month_key INT, @file NVARCHAR(260)
 AS
 BEGIN
@@ -58,7 +57,7 @@ BEGIN
                  + N' WITH (FORMAT = ''CSV'', FIRSTROW = 2, ROWTERMINATOR = ''0x0a'', TABLOCK);';
         EXEC sys.sp_executesql @sql;
         DECLARE @file_rows INT = (SELECT COUNT(*) FROM staging.rtt_file);
-        -- Some files end their lines the Windows way, which leaves a carriage return on the last column.
+        -- Some files have Windows line endings, which leaves a carriage return on the last column.
         UPDATE staging.rtt_file SET total_all = REPLACE(total_all, CHAR(13), '') WHERE total_all LIKE '%' + CHAR(13);
 
         IF @file_rows = 0 THROW 50001, 'The file has no rows.', 1;
@@ -73,7 +72,7 @@ BEGIN
 
         EXEC etl.add_names;
 
-        -- Turn the 105 weekly columns into rows. The specialty total (C_999) is left out here and used as a check below.
+        -- Turn the 105 weekly columns into rows. C_999 is the total of all specialties, so it is only used for the check below.
         TRUNCATE TABLE dw.fact_pathways_new;
         DECLARE @columns NVARCHAR(MAX) =
             (SELECT STRING_AGG(CAST(CONCAT('(', n, ', r.w', n, ')') AS NVARCHAR(MAX)), ', ')
@@ -89,12 +88,12 @@ BEGIN
             CROSS APPLY (VALUES ' + @columns + N',
                                 (NULL, IIF(r.part_type = ''Part_3'', r.total_all, r.unknown_start))) AS w (weeks_waited, pathways)
             WHERE r.specialty_code <> ''C_999'' AND w.pathways <> ''0'' AND w.pathways <> ''''
-            OPTION (MAXDOP 4);';   -- SQL Server only compresses parts of 102,400 rows or more. Split between more cores, a month falls below that.
+            OPTION (MAXDOP 4);';   -- Each thread writes its own part, and parts under 102,400 rows don't get compressed. With 12 threads they were too small.
         EXEC sys.sp_executesql @sql, N'@month_key INT', @month_key;
         DECLARE @fact_rows INT = @@ROWCOUNT;
-        ALTER INDEX cci_fact_pathways_new ON dw.fact_pathways_new REORGANIZE PARTITION = @partition WITH (COMPRESS_ALL_ROW_GROUPS = ON);   -- compresses anything left over
+        ALTER INDEX cci_fact_pathways_new ON dw.fact_pathways_new REORGANIZE PARTITION = @partition WITH (COMPRESS_ALL_ROW_GROUPS = ON);   -- compress whatever is left
 
-        -- Every provider, commissioner and part must add up to the total row in the file.
+        -- The rows must add up to the C_999 totals in the file.
         IF EXISTS (
             SELECT 1
             FROM (SELECT p.provider_key, c.commissioner_key, t.pathway_type_key, CAST(r.total_all AS INT) AS pathways

@@ -1,8 +1,8 @@
 # Builds the database, loads every month in the data folder and runs the checks. Uses your Windows login.
-# With -ForecastOnly it just loads a new forecast into the database you have.
+# -ForecastOnly just loads a new forecast into the database you already have.
 param([string]$Server = 'localhost', [switch]$ForecastOnly)
 $ErrorActionPreference = 'Stop'
-$env:DataFolder = Join-Path $PSScriptRoot 'data'   # the SQL files read these three as $(DataFolder) and so on
+$env:DataFolder = Join-Path $PSScriptRoot 'data'   # sqlcmd fills in $(DataFolder) and so on from these
 $env:TestFolder = Join-Path $PSScriptRoot 'tests\files'
 $env:ForecastFile = Join-Path $PSScriptRoot 'forecast\output\forecast.csv'
 

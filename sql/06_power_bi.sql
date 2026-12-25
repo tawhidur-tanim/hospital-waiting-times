@@ -1,20 +1,20 @@
 USE HospitalWaits;
 GO
--- The forecast made by forecast/forecast.py.
+-- Filled from the CSV that forecast/forecast.py writes.
 DROP TABLE IF EXISTS dw.forecast;
 CREATE TABLE dw.forecast (
     provider_code VARCHAR(10)   NOT NULL,
     measure       VARCHAR(20)   NOT NULL,   -- waiting or within_18_pct
     month_end     DATE          NOT NULL,
     forecast      DECIMAL(12,2) NOT NULL,
-    low           DECIMAL(12,2) NOT NULL,   -- low to high is meant to hold 8 in 10 results
+    low           DECIMAL(12,2) NOT NULL,   -- low to high should hold 8 in 10 results
     high          DECIMAL(12,2) NOT NULL,
     method        VARCHAR(30)   NOT NULL,
     PRIMARY KEY (provider_code, measure, month_end)
 );
 BULK INSERT dw.forecast FROM '$(ForecastFile)' WITH (FORMAT = 'CSV', FIRSTROW = 2, ROWTERMINATOR = '0x0a', TABLOCK);
 GO
--- The Power BI report reads only the views below. They cover trusts with more than 5,000 waits in the latest month.
+-- Power BI only reads the views below. This one picks the trusts, those with more than 5,000 waits in the latest month.
 CREATE OR ALTER VIEW report.dashboard_trust AS
 SELECT provider_code AS trust_code, provider_name AS trust
 FROM report.trust_month
@@ -53,7 +53,7 @@ LEFT JOIN (
     GROUP BY provider_code, specialty_code, month_key
 ) AS c ON c.provider_code = t.provider_code AND c.specialty_code = t.specialty_code AND c.month_key = t.month_key;
 GO
--- Starts at the latest real figure, so the forecast line joins on to it. Forecasts made from an older month are left out.
+-- The first point is the latest real figure, so the two lines join up on the chart. A trust is left out if its forecast is from an older month.
 CREATE OR ALTER VIEW report.dashboard_forecast AS
 WITH latest AS (
     SELECT trust_code, month_end, waiting FROM report.dashboard_waits

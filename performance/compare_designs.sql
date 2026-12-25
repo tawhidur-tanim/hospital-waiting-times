@@ -1,5 +1,5 @@
--- Runs the same question against three designs of the big table: a plain table, the same table with an index made for the question,
--- and the compressed columnstore table the project uses. Not part of run-all.ps1. It can take 15 minutes and needs about 10 GB of free disk.
+-- Times two questions on the big table stored three ways: plain, indexed for the first question, and the columnstore the project uses.
+-- Run it by hand. It can take 15 minutes and needs about 10 GB of free disk.
 -- The database files stay bigger afterwards. Run run-all.ps1 again to get the space back.
 USE HospitalWaits;
 GO
@@ -21,7 +21,7 @@ FETCH NEXT FROM designs INTO @design, @table;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     SET @run = 0;
-    WHILE @run <= 5   -- run 0 only fills the cache and isn't counted
+    WHILE @run <= 5   -- run 0 fills the cache and isn't counted
     BEGIN
         -- One trust: share under 18 weeks for each specialty and month.
         SET @sql = N'SELECT month_key, specialty_key, SUM(pathways) AS waiting, SUM(IIF(weeks_waited < 18, pathways, 0)) AS within_18 INTO #r

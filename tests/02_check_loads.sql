@@ -1,4 +1,4 @@
--- Loads small test files into a month with no real data (March 2030) and checks what the load does with each one.
+-- Loads small test files into March 2030, which has no real data.
 USE HospitalWaits;
 GO
 CREATE OR ALTER PROCEDURE #expect @file NVARCHAR(100), @status VARCHAR(10), @waiting INT
@@ -21,9 +21,9 @@ GO
 EXEC #expect 'wrong-month.csv',    'Refused', 0;
 EXEC #expect 'good.csv',           'Loaded',  19100;
 EXEC #expect 'good.csv',           'Skipped', 19100;   -- the same file again
-EXEC #expect 'wrong-total.csv',    'Refused', 19100;   -- the good month must survive a bad file
+EXEC #expect 'wrong-total.csv',    'Refused', 19100;   -- still the figures from good.csv
 EXEC #expect 'same-row-twice.csv', 'Refused', 19100;
-EXEC #expect 'revised.csv',        'Loaded',  19105;   -- a revised file replaces the month
+EXEC #expect 'revised.csv',        'Loaded',  19105;
 GO
 DELETE dw.fact_pathways WHERE month_key = 203003;
 DELETE etl.load_file WHERE month_key = 203003;

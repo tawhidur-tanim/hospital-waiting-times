@@ -40,23 +40,23 @@ INSERT dw.dim_pathway_type VALUES
     (4, 'Part_1B', 'Treated, not admitted'),
     (5, 'Part_3',  'New');
 GO
--- One partition a month, so a month can be swapped in or replaced without touching the others.
+-- One partition a month, so one month can be replaced on its own.
 DECLARE @months NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(month_key AS VARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY month_key) FROM dw.dim_month);
 EXEC ('CREATE PARTITION FUNCTION by_month (INT) AS RANGE RIGHT FOR VALUES (' + @months + ');');
 CREATE PARTITION SCHEME by_month AS PARTITION by_month ALL TO ([PRIMARY]);
 GO
--- One row per month, provider, commissioner, specialty, type and week of waiting. Weeks with nobody in them are left out.
+-- One row for each week of waiting. Weeks with a count of 0 aren't stored.
 CREATE TABLE dw.fact_pathways (
     month_key        INT      NOT NULL,
     provider_key     SMALLINT NOT NULL,
     commissioner_key SMALLINT NOT NULL,
     specialty_key    TINYINT  NOT NULL,
     pathway_type_key TINYINT  NOT NULL,
-    weeks_waited     TINYINT  NULL,                 -- full weeks. 104 means 104 or more. NULL means not known, or a new pathway
+    weeks_waited     TINYINT  NULL,                 -- full weeks, 104 = 104 or more, NULL = not known or a new pathway
     pathways         INT      NOT NULL,
     INDEX cci_fact_pathways CLUSTERED COLUMNSTORE
 ) ON by_month (month_key);
--- Same shape. The next month is built here, checked, then swapped into the table above.
+-- A month is built here first, then swapped into the table above. SWITCH needs both tables to have the same columns and index.
 CREATE TABLE dw.fact_pathways_new (
     month_key        INT      NOT NULL,
     provider_key     SMALLINT NOT NULL,
@@ -68,7 +68,7 @@ CREATE TABLE dw.fact_pathways_new (
     INDEX cci_fact_pathways_new CLUSTERED COLUMNSTORE
 ) ON by_month (month_key);
 
--- One row per trust, specialty and month, filled by report.refresh.
+-- Filled by report.refresh.
 CREATE TABLE dw.trust_month (
     month_key        INT          NOT NULL REFERENCES dw.dim_month,
     provider_key     SMALLINT     NOT NULL REFERENCES dw.dim_provider,
@@ -78,7 +78,7 @@ CREATE TABLE dw.trust_month (
     over_52_weeks    INT          NOT NULL,
     over_65_weeks    INT          NOT NULL,
     median_weeks     DECIMAL(5,1) NULL,
-    p92_weeks        DECIMAL(5,1) NULL,             -- 92 in 100 people have waited less than this
+    p92_weeks        DECIMAL(5,1) NULL,             -- 92% have waited less than this
     new_pathways     INT          NOT NULL,
     treated          INT          NOT NULL,
     PRIMARY KEY (provider_key, specialty_key, month_key)
@@ -98,7 +98,7 @@ CREATE TABLE etl.load_file (
     error_message NVARCHAR(2000) NULL
 );
 GO
--- The files have 121 columns: 13 that describe the row, 105 weekly counts and 3 totals.
+-- The files have 121 columns, and 105 of them are the weekly counts (w0 to w104), so those are generated.
 DECLARE @weeks NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(CONCAT('w', value, ' VARCHAR(20)') AS VARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY value)
                                 FROM (SELECT TOP (105) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS value FROM sys.all_objects) AS n);
 EXEC ('CREATE TABLE staging.rtt_file (

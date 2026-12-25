@@ -1,4 +1,4 @@
--- Loads every monthly file in the data folder that isn't in the database yet. A refused file is logged and the rest carry on.
+-- Loads every monthly file in the data folder. If one is refused, the rest still load.
 USE HospitalWaits;
 GO
 SET NOCOUNT ON;
