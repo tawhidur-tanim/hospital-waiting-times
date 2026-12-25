@@ -1,9 +1,5 @@
 """Forecast each trust's waiting list and % under 18 weeks, 1 to 6 months ahead.
 
-Tries four methods on past months and uses the simplest one unless another was
-clearly better. The method is picked on the earlier months (selection period), then
-scored on the last 15 (test period).
-
     python forecast.py --csv trust_month.csv
     python forecast.py --server localhost --trust RHM
 """
@@ -20,12 +16,12 @@ from statsmodels.tsa.holtwinters import ExponentialSmoothing
 MEASURES = ["waiting", "within_18_pct"]
 METHODS = ["no_change", "drift", "smoothing", "machine_learning"]  # simplest first
 HORIZONS = range(1, 7)
-MIN_WAITING = 5000    # smaller lists are left out
-MIN_MONTHS = 24       # history needed before a trust is forecast
+MIN_WAITING = 5000
+MIN_MONTHS = 24
 MAX_JUMP = 0.15       # a bigger change than this is probably a merger
 TEST_MONTHS = 15
 MIN_GAIN = 0.05       # how much better a more complex method has to be
-WORKERS = 3           # months forecast at the same time
+WORKERS = 3
 OUTPUT = Path(__file__).parent / "output"
 
 QUERY = """
@@ -61,24 +57,19 @@ def load_history(args):
 
 
 def split_series(history):
-    """Give each unbroken run of months for a trust its own series name.
-
-    A trust starts a new series when it misses a month that other trusts reported,
-    or when its list jumps by more than MAX_JUMP.
-    """
+    """A trust starts a new series after a missing month or a jump of more than MAX_JUMP."""
     df = history.sort_values(["provider_code", "month_end"]).copy()
     trust = df["provider_code"]
 
-    # Number the published months 1, 2, 3... so a month nobody published isn't a gap.
+    # number the published months 1, 2, 3... so a month nobody published isn't a gap
     month_number = df["month_end"].rank(method="dense")
     months_since_last = month_number.groupby(trust).diff()
     change = df["waiting"].groupby(trust).pct_change()
 
-    # The first row of each trust has no month before it, so it counts as missed too.
-    missed = months_since_last != 1
+    missed = months_since_last != 1  # also true for a trust's first row
     jumped = change.abs() > MAX_JUMP
 
-    # Keep the date on the rows that start a series, then copy it down to the rows after.
+    # start date of each series, copied down to its other rows
     start = df["month_end"].where(missed | jumped)
     start = start.groupby(trust).ffill()
     df["series"] = trust + " " + start.dt.strftime("%Y-%m")
@@ -92,12 +83,13 @@ def to_wide(df, column, fill_gaps=True):
     all_months = pd.date_range(wide.index.min(), wide.index.max(), freq="ME")
     wide = wide.reindex(all_months)
     if fill_gaps:
+        # fills months nobody published, such as June and July 2026
         wide = wide.interpolate(limit_area="inside")
     return wide
 
 
 def smoothing_forecast(values):
-    # A yearly pattern needs a few years of data to be worth fitting.
+    # not enough years to fit a yearly pattern below this
     if len(values) >= 36:
         seasonal, seasonal_periods = "add", 12
     else:
@@ -114,13 +106,13 @@ def smoothing_forecast(values):
 
 
 def build_features(df, measure):
-    """What the machine learning model sees for each month. Nothing here looks ahead."""
+    """Uses only the current and earlier months."""
     y = to_wide(df, measure)
     waiting = to_wide(df, "waiting")
     joined = to_wide(df, "new_pathways").rolling(3).mean()
     treated = to_wide(df, "treated").rolling(3).mean()
 
-    # Changes in the list are a share of its size, so big and small trusts can be compared.
+    # list changes as a share of its size, so big and small trusts compare
     if measure == "waiting":
         scale = y
     else:
@@ -142,13 +134,12 @@ def machine_learning_forecast(df, measure, names):
     y, scale, features = build_features(df, measure)
     latest = y.index[-1]
 
-    # Learn only from real published months, on lists big enough, with a year of history.
     published = to_wide(df, measure, fill_gaps=False).notna()
     big_enough = to_wide(df, "waiting") > MIN_WAITING
     has_last_year = y.shift(12).notna()
     usable = published & big_enough & has_last_year
 
-    # stack() turns a month by series table into one long column.
+    # stack() makes one long column from each table
     columns = {}
     for name, table in features.items():
         columns[name] = table.stack()
@@ -160,14 +151,13 @@ def machine_learning_forecast(df, measure, names):
     latest_rows = []
     for h in HORIZONS:
         x = stacked.copy()
-        # How the same months went a year ago. h is never over 12, so that is already known.
+        # change over the same h months last year, already known because h is under 12
         last_year = (y.shift(12 - h) - y.shift(12)) / scale
         x["last_year"] = last_year.stack()
         x["horizon"] = h
         x["target_month"] = (month + h - 1) % 12 + 1  # 1 to 12
 
-        # The answer is the change h months later. It is empty near the end of the table,
-        # where that month hasn't happened yet, and those rows are dropped.
+        # shift(-h) looks h months ahead, empty where that month hasn't happened yet
         change = (y.shift(-h) - y) / scale
         answer_published = published.shift(-h, fill_value=False)
         answers = change.where(usable & answer_published).stack().dropna()
@@ -193,7 +183,7 @@ def machine_learning_forecast(df, measure, names):
 
 
 def forecast_measure(df, measure, names):
-    """Each method gives a table with a row per month ahead and a column per series."""
+    # every result has a row per month ahead and a column per series
     y = to_wide(df, measure)[names]
     last = y.iloc[-1].to_numpy()
     year_ago = y.iloc[-13].to_numpy()
@@ -250,22 +240,18 @@ def forecast_from(history, origin):
 
 
 def add_actuals(forecasts, history):
-    """Put the published figure next to each forecast.
-
-    A trust that merged after the forecast has a new series name by then, so those
-    rows find no match and are left out.
-    """
+    """Trusts that merged since the forecast don't match and drop out."""
     actual = split_series(history).melt(
         id_vars=["series", "month_end"], value_vars=MEASURES,
         var_name="measure", value_name="actual")
     df = forecasts.merge(actual, on=["series", "month_end", "measure"])
     is_list = df["measure"] == "waiting"
 
-    # miss is used for the ranges. For the list it is a share of the forecast.
+    # for the ranges, a share of the forecast for the list
     df["miss"] = df["actual"] - df["forecast"]
     df.loc[is_list, "miss"] /= df["forecast"]
 
-    # error is what gets reported: % of the list, or percentage points for the share.
+    # reported as % of the list, or percentage points
     df["error"] = (df["actual"] - df["forecast"]).abs()
     df.loc[is_list, "error"] *= 100 / df["actual"]
     return df
@@ -282,7 +268,7 @@ def choose_method(selection):
 
 
 def interval_limits(selection, chosen):
-    """The range that held the middle 80% of past misses, for each month ahead."""
+    """Middle 80% of past misses, for each month ahead."""
     is_chosen = selection["method"] == selection["measure"].map(chosen)
     misses = selection[is_chosen].groupby(["measure", "horizon"])["miss"]
     limits = pd.DataFrame({
@@ -294,7 +280,6 @@ def interval_limits(selection, chosen):
 
 def add_interval(df, limits):
     df = df.merge(limits, on=["measure", "horizon"])
-    # Misses for the list are a share of the forecast, so turn them back into waits.
     size = df["forecast"].where(df["measure"] == "waiting", 1)
     df["low"] = df["forecast"] + df["low_miss"] * size
     df["high"] = df["forecast"] + df["high_miss"] * size
@@ -313,7 +298,6 @@ def average_errors(scored):
 
 
 def summarise(scored, chosen, trust):
-    """Average errors for all trusts, then for the one trust."""
     all_trusts = average_errors(scored)
     all_trusts["scope"] = "all"
     one_trust = average_errors(scored[scored["provider_code"] == trust])
@@ -322,7 +306,7 @@ def summarise(scored, chosen, trust):
 
     is_chosen = out["method"] == out["measure"].map(chosen)
     out["chosen"] = is_chosen.astype(int)
-    # The ranges were built from the selection period, so coverage there means nothing.
+    # the ranges come from the selection period, so only the test period is a fair check
     out["coverage"] = out["coverage"].where(is_chosen & (out["period"] == "test"))
     return out[["scope", "measure", "method", "period", "horizon", "trusts",
                 "forecasts", "error", "coverage", "chosen"]]
@@ -334,7 +318,7 @@ def run(history, trust="RHM"):
     first_origin = pd.Timestamp(months[0]) + pd.offsets.MonthEnd(MIN_MONTHS - 1)
     test_start = latest - pd.offsets.MonthEnd(TEST_MONTHS)
 
-    # Go back to each past month and forecast from there, as if it were the latest one.
+    # backtest: forecast again from every past month
     jobs = []
     for month in months:
         if month >= first_origin:
@@ -343,7 +327,8 @@ def run(history, trust="RHM"):
     everything = pd.concat(results, ignore_index=True)
     scored = add_actuals(everything, history)
 
-    # Forecasts made before the test period for a month inside it are in neither period.
+    # The method is picked on the earlier months and scored on the last 15.
+    # Forecasts that start in one and end in the other are left out.
     in_test = scored["origin"] >= test_start
     in_selection = scored["month_end"] <= test_start
     scored["period"] = "neither"

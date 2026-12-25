@@ -1,4 +1,3 @@
-"""Run with: pytest test_forecast.py"""
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +9,7 @@ ORIGIN = pd.Timestamp("2024-12-31")
 
 @pytest.fixture
 def history():
-    """Made-up figures for 30 trusts. Nobody published June 2024 or February 2025."""
+    """Made-up figures for 30 trusts, with two months nobody published."""
     rng = np.random.default_rng(1)
     months = pd.date_range("2021-04-30", periods=54, freq="ME")
     tables = []
@@ -30,7 +29,7 @@ def history():
     return df[~df["month_end"].isin(not_published)]
 
 
-def test_later_values_do_not_change_the_forecast(history):
+def test_no_lookahead(history):
     later = history["month_end"] > ORIGIN
     numbers = ["waiting", "within_18_weeks", "new_pathways", "treated"]
     changed = history.copy()
@@ -42,8 +41,7 @@ def test_later_values_do_not_change_the_forecast(history):
     pd.testing.assert_frame_equal(before, forecast_from(removed, ORIGIN))
 
 
-def test_earlier_values_do_change_every_method(history):
-    # Makes sure the test above can fail.
+def test_latest_month_affects_every_method(history):
     changed = history.copy()
     changed.loc[changed["month_end"] == ORIGIN, "waiting"] *= 1.05
     before = forecast_from(history, ORIGIN)
@@ -61,7 +59,7 @@ def test_unpublished_months_are_not_scored(history):
     assert pd.Timestamp("2025-03-31") in set(scored["month_end"])
 
 
-def test_merger_starts_a_new_series_and_is_not_scored(history):
+def test_merger_starts_new_series(history):
     merged = history.copy()
     after = (merged["provider_code"] == "T00") & (merged["month_end"] >= "2025-04-30")
     merged.loc[after, ["waiting", "within_18_weeks"]] *= 1.5
