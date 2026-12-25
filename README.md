@@ -1,6 +1,6 @@
 # Hospital waiting times
 
-This project looks at how long people wait for hospital treatment in England, using University Hospital Southampton as the example. It loads 64 monthly files from NHS England into SQL Server, about 74 million rows, and shows them in a Power BI report. You can switch the report to any of the 130 NHS trusts with more than 5,000 waits.
+Are waits for hospital treatment getting shorter? I looked at the 130 NHS trusts in England with more than 5,000 waits, with University Hospital Southampton as the main example. The project loads 64 monthly files from NHS England into SQL Server, about 74 million rows, and shows them in a Power BI report. You can switch the report to any of the 130 trusts.
 
 It also forecasts the waiting list six months ahead for 121 of them, and writes a [one-page summary](docs/monthly-summary-RHM-2026-09.docx) in Word for any trust.
 
