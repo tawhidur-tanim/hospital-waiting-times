@@ -133,7 +133,7 @@ The columns are explained in the [data dictionary](docs/data-dictionary.md).
 
 ### Checks
 
-`run-all.ps1` stops if a check fails. One script compares Southampton's figures with a separate calculation straight from the CSV files. The other tries files with a wrong month, a wrong total and a repeated row, and makes sure each is refused.
+`run-all.ps1` stops if a check fails. One script checks Southampton's figures for five months. `tests/check_from_csv.py` works out the same figures separately from the CSV files. The other script tries files with a wrong month, a wrong total and a repeated row, and makes sure each is refused.
 
 ## Data source
 

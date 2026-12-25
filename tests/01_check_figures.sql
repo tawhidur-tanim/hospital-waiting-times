@@ -1,4 +1,4 @@
--- Southampton's figures, worked out straight from the CSV files with a separate Python script.
+-- Southampton's figures. check_from_csv.py works them out separately from the CSV files.
 USE HospitalWaits;
 GO
 SET NOCOUNT ON;
