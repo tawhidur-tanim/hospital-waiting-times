@@ -63,6 +63,8 @@ powershell -ExecutionPolicy Bypass -File run-all.ps1
 
 This connects to `localhost` with your Windows login and rebuilds a database called `HospitalWaits`. For another server, add `-Server <name>` to the second command.
 
+To add a month or a corrected file later, download it and run `run-all.ps1 -Update`. This keeps the database and loads only files that are new or have changed. Then make a new forecast.
+
 For the report, open `power-bi/HospitalWaits.pbip` in Power BI Desktop and choose **Refresh**. A local server without a trusted certificate brings up a message about encryption. The server name is under **Transform data > Edit parameters**.
 
 The forecast and the Word summary need Python 3.11 to 3.14 and the Microsoft ODBC driver:

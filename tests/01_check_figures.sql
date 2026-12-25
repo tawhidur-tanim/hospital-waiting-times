@@ -30,7 +30,9 @@ IF EXISTS (SELECT 1 FROM report.trust_month GROUP BY month_key, provider_code
                OR SUM(IIF(specialty_code = 'C_999', treated, 0)) <> SUM(IIF(specialty_code = 'C_999', 0, treated)))
     THROW 50102, 'A trust total does not match its specialties.', 1;
 
-IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused') THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
+-- Only the last try for each month counts, so a file that was refused and then fixed is fine.
+IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Refused' AND load_id IN (SELECT MAX(load_id) FROM etl.load_file GROUP BY month_key))
+    THROW 50103, 'A monthly file was refused. See etl.load_file.', 1;
 
 -- A missing file is skipped without an error. data/files.csv lists 64 months, so raise this number when you add one.
 IF (SELECT COUNT(DISTINCT month_key) FROM etl.load_file WHERE status = 'Loaded') < 64 THROW 50105, 'Some months are missing. Check the data folder.', 1;

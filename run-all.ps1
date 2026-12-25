@@ -1,12 +1,14 @@
 # Builds the database, loads every month in the data folder and runs the checks. Uses your Windows login.
+# -Update keeps the database and loads only the files that are new or have changed.
 # -ForecastOnly just loads a new forecast into the database you already have.
-param([string]$Server = 'localhost', [switch]$ForecastOnly)
+param([string]$Server = 'localhost', [switch]$Update, [switch]$ForecastOnly)
 $ErrorActionPreference = 'Stop'
 $env:DataFolder = Join-Path $PSScriptRoot 'data'   # sqlcmd fills in $(DataFolder) and so on from these
 $env:TestFolder = Join-Path $PSScriptRoot 'tests\files'
 $env:ForecastFile = Join-Path $PSScriptRoot 'forecast\output\forecast.csv'
 
 $scripts = foreach ($folder in 'sql', 'tests') { Get-ChildItem (Join-Path $PSScriptRoot $folder) -Filter *.sql | Sort-Object Name }
+if ($Update) { $scripts = $scripts | Where-Object Name -in '04_load_files.sql', '05_report.sql', '01_check_figures.sql' }
 if ($ForecastOnly) { $scripts = $scripts | Where-Object Name -eq '06_power_bi.sql' }
 foreach ($script in $scripts) {
     Write-Host "== $($script.Name)"
