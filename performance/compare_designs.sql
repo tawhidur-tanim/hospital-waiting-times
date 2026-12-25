@@ -1,6 +1,5 @@
--- Times two questions on the big table stored three ways: plain, indexed for the first question, and the columnstore the project uses.
--- Run it by hand. It can take 15 minutes and needs about 10 GB of free disk.
--- The database files stay bigger afterwards. Run run-all.ps1 again to get the space back.
+-- Times two queries on three table designs. Takes up to 15 minutes and about 10 GB of free disk.
+-- The database files stay bigger afterwards, run run-all.ps1 again to get the space back.
 USE HospitalWaits;
 GO
 SET NOCOUNT ON;

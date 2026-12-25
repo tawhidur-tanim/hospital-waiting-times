@@ -15,7 +15,7 @@ BEGIN
     DECLARE @now INT = (SELECT COALESCE(SUM(pathways), 0) FROM dw.fact_pathways WHERE month_key = 203003 AND pathway_type_key = 1);
     SET @message = CONCAT(@file, ': expected ', @status, ' and ', @waiting, ' waiting, got ', @got, ' and ', @now, '.');
     IF @got <> @status OR @now <> @waiting THROW 50110, @message, 1;
-    -- A file with one thing wrong could still be refused by a different check.
+    -- it could be refused by a different check
     IF COALESCE(@got_reason, '') <> COALESCE(@reason, '')
     BEGIN
         SET @message = CONCAT(@file, ' was refused for the wrong reason: ', @got_reason);

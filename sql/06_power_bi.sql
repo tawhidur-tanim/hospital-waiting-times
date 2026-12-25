@@ -14,7 +14,7 @@ CREATE TABLE dw.forecast (
 );
 BULK INSERT dw.forecast FROM '$(ForecastFile)' WITH (FORMAT = 'CSV', FIRSTROW = 2, ROWTERMINATOR = '0x0a', TABLOCK);
 GO
--- Power BI only reads the views below. This one picks the trusts, those with more than 5,000 waits in the latest month.
+-- Power BI reads the views below.
 CREATE OR ALTER VIEW report.dashboard_trust AS
 SELECT provider_code AS trust_code, provider_name AS trust
 FROM report.trust_month
@@ -53,7 +53,7 @@ LEFT JOIN (
     GROUP BY provider_code, specialty_code, month_key
 ) AS c ON c.provider_code = t.provider_code AND c.specialty_code = t.specialty_code AND c.month_key = t.month_key;
 GO
--- The first point is the latest real figure, so the two lines join up on the chart. A trust is left out if its forecast is from an older month.
+-- Starts at the latest real figure so the lines join up. Forecasts from an older month are left out.
 CREATE OR ALTER VIEW report.dashboard_forecast AS
 WITH latest AS (
     SELECT trust_code, month_end, waiting FROM report.dashboard_waits

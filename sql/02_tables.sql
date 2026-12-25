@@ -56,7 +56,7 @@ CREATE TABLE dw.fact_pathways (
     pathways         INT      NOT NULL,
     INDEX cci_fact_pathways CLUSTERED COLUMNSTORE
 ) ON by_month (month_key);
--- A month is built here first, then swapped into the table above. SWITCH needs both tables to have the same columns and index.
+-- A month is built here, then switched into the table above. Both need the same columns and index.
 CREATE TABLE dw.fact_pathways_new (
     month_key        INT      NOT NULL,
     provider_key     SMALLINT NOT NULL,
@@ -98,7 +98,7 @@ CREATE TABLE etl.load_file (
     error_message NVARCHAR(2000) NULL
 );
 GO
--- The files have 121 columns, and 105 of them are the weekly counts (w0 to w104), so those are generated.
+-- w0 to w104 are the 105 weekly counts
 DECLARE @weeks NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(CONCAT('w', value, ' VARCHAR(20)') AS VARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY value)
                                 FROM (SELECT TOP (105) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS value FROM sys.all_objects) AS n);
 EXEC ('CREATE TABLE staging.rtt_file (
