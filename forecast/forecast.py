@@ -25,9 +25,9 @@ WORKERS = 3
 OUTPUT = Path(__file__).parent / "output"
 
 QUERY = """
-SELECT month_end, provider_code, specialty_code, waiting, within_18_weeks, new_pathways, treated
-FROM report.trust_month
-WHERE specialty_code = 'C_999'
+select month_end, provider_code, specialty_code, waiting, within_18_weeks, new_pathways, treated
+from report.trust_month
+where specialty_code = 'C_999'
 """
 
 

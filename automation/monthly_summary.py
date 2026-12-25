@@ -59,15 +59,15 @@ RANGE_NAMES = {
 }
 
 FIGURES = """
-SELECT month_key, month_end, provider_code, provider_name, specialty_code, specialty_name,
+select month_key, month_end, provider_code, provider_name, specialty_code, specialty_name,
        waiting, within_18_weeks, over_52_weeks
-FROM report.trust_month
-WHERE month_key BETWEEN ? AND ?
+from report.trust_month
+where month_key between ? and ?
 """
 RANGES = """
-SELECT provider_code, specialty_code, measure, result
-FROM report.monthly_change
-WHERE month_key = ? AND measure IN ('Waiting', '% under 18 weeks', '% waiting 52 weeks or more')
+select provider_code, specialty_code, measure, result
+from report.monthly_change
+where month_key = ? and measure in ('Waiting', '% under 18 weeks', '% waiting 52 weeks or more')
 """
 
 
@@ -92,15 +92,15 @@ def load_data(args):
     connection = connect(args)
     month = args.month
     if not month:
-        month = connection.execute("SELECT MAX(month_key) FROM report.trust_month").fetchval()
+        month = connection.execute("select max(month_key) from report.trust_month").fetchval()
 
     # yyyymm, so minus 100 is a year back
     figures_query, figures_values = FIGURES, [month - 200, month]
     ranges_query, ranges_values = RANGES, [month]
     if args.trust:
-        figures_query += " AND provider_code = ?"
+        figures_query += " and provider_code = ?"
         figures_values.append(args.trust)
-        ranges_query += " AND provider_code = ?"
+        ranges_query += " and provider_code = ?"
         ranges_values.append(args.trust)
 
     figures = read(connection, figures_query, figures_values)
