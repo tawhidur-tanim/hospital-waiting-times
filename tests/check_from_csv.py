@@ -1,5 +1,4 @@
-"""Works out Southampton's figures straight from the CSV files, separately from the database,
-and compares them with the ones in 01_check_figures.sql.
+"""Works out Southampton's figures from the CSV files and compares them with 01_check_figures.sql.
 
     python tests/check_from_csv.py
 """
@@ -23,8 +22,7 @@ def read_expected():
 
 
 def add_up(cells):
-    # An empty cell means 0.
-    return sum(int(cell or 0) for cell in cells)
+    return sum(int(cell or 0) for cell in cells)  # empty means 0
 
 
 def work_out(month):
@@ -43,19 +41,20 @@ def work_out(month):
         week_52 = week_0 + 52
         week_end = week_0 + 105  # the last one is 104 weeks or more
 
-        # There is a row for each commissioner, so add them together.
+        # one row per commissioner, so add them up
         for row in reader:
             if row[provider] != "RHM":
                 continue
             result = figures.setdefault(row[specialty], [0, 0, 0, 0, 0])
+            total_waits = int(row[total] or 0)
             if row[part] == "Part_2":
-                result[0] += add_up([row[total]])
+                result[0] += total_waits
                 result[1] += add_up(row[week_0:week_18])
                 result[2] += add_up(row[week_52:week_end])
             elif row[part] == "Part_3":
-                result[3] += add_up([row[total]])
+                result[3] += total_waits
             elif row[part] in ("Part_1A", "Part_1B"):
-                result[4] += add_up([row[total]])
+                result[4] += total_waits
     return figures
 
 
