@@ -31,7 +31,7 @@ A shorter list doesn't always mean more people were treated. In March 2026 the l
 
 ## The forecast
 
-I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. None did, so the report assumes no change and shows a range around it.
+I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. I judged this on the earlier months, averaged over all six months ahead. None did, so the report assumes no change and shows a range around it. Machine learning came closest, cutting the error by 4.5% for the share under 18 weeks.
 
 These are the average errors for the waiting list, in months the methods hadn't seen:
 
@@ -42,7 +42,7 @@ These are the average errors for the waiting list, in months the methods hadn't 
 | Smoothing | 2.0% | 4.1% | 6.2% |
 | Trend | 1.9% | 4.3% | 7.7% |
 
-For Southampton the range for March 2027 is 59,200 to 70,300. The ranges are meant to hold 80% of results. In the test the waiting list ranges held 78% to 82%, and the ones for the share under 18 weeks held only 70% to 78%.
+For Southampton the range for March 2027 is 59,200 to 70,300. The ranges should be right about 8 times in 10. For the waiting list they were (78% to 82%). For the share under 18 weeks they were a little too narrow (70% to 78%).
 
 ## Notes on the data
 
