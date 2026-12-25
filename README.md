@@ -31,7 +31,7 @@ A shorter list doesn't always mean more people were treated. In March 2026 the l
 
 ## The forecast
 
-I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. I judged this on the earlier months, averaged over all six months ahead. None did, so the report assumes no change and shows a range around it. Machine learning came closest, cutting the error by 4.5% for the share under 18 weeks.
+I compared four methods: no change, a straight trend, exponential smoothing and a machine learning model. To be used, a more complex method had to cut the error by at least 5%. I judged this on the earlier months, averaged over all six months ahead. None did, so the report assumes no change and shows a range around it. Machine learning came closest, cutting the error by 4.6% for the share under 18 weeks.
 
 These are the average errors for the waiting list, in months the methods hadn't seen:
 
