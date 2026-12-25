@@ -1,127 +1,127 @@
-USE HospitalWaits;
-GO
-CREATE OR ALTER PROCEDURE etl.add_names
-AS
-BEGIN
-    SET NOCOUNT ON;
-    INSERT dw.dim_provider (provider_code, provider_name)
-    SELECT provider_code, COALESCE(MAX(provider_name), provider_code) FROM staging.rtt_file AS n
-    WHERE NOT EXISTS (SELECT 1 FROM dw.dim_provider AS d WHERE d.provider_code = n.provider_code) GROUP BY provider_code;
+use HospitalWaits;
+go
+create or alter procedure etl.add_names
+as
+begin
+    set nocount on;
+    insert dw.dim_provider (provider_code, provider_name)
+    select provider_code, coalesce(max(provider_name), provider_code) from staging.rtt_file as n
+    where not exists (select 1 from dw.dim_provider as d where d.provider_code = n.provider_code) group by provider_code;
 
-    INSERT dw.dim_commissioner (commissioner_code, commissioner_name)
-    SELECT commissioner_code, COALESCE(MAX(commissioner_name), commissioner_code) FROM staging.rtt_file AS n
-    WHERE NOT EXISTS (SELECT 1 FROM dw.dim_commissioner AS d WHERE d.commissioner_code = n.commissioner_code) GROUP BY commissioner_code;
+    insert dw.dim_commissioner (commissioner_code, commissioner_name)
+    select commissioner_code, coalesce(max(commissioner_name), commissioner_code) from staging.rtt_file as n
+    where not exists (select 1 from dw.dim_commissioner as d where d.commissioner_code = n.commissioner_code) group by commissioner_code;
 
-    INSERT dw.dim_specialty (specialty_code, specialty_name)
-    SELECT DISTINCT specialty_code, REPLACE(REPLACE(REPLACE(specialty_name, ' Service', ''), 'Other - ', 'Other '), 'Total', 'All specialties')
-    FROM staging.rtt_file AS n WHERE NOT EXISTS (SELECT 1 FROM dw.dim_specialty AS d WHERE d.specialty_code = n.specialty_code);
-END;
-GO
+    insert dw.dim_specialty (specialty_code, specialty_name)
+    select distinct specialty_code, replace(replace(replace(specialty_name, ' Service', ''), 'Other - ', 'Other '), 'Total', 'All specialties')
+    from staging.rtt_file as n where not exists (select 1 from dw.dim_specialty as d where d.specialty_code = n.specialty_code);
+end;
+go
 -- Skipped if a later month is loaded, so an old file can't bring back an old name.
-CREATE OR ALTER PROCEDURE etl.update_names @month_key INT
-AS
-BEGIN
-    SET NOCOUNT ON;
-    IF EXISTS (SELECT 1 FROM etl.load_file WHERE status = 'Loaded' AND month_key > @month_key) RETURN;
-    UPDATE d SET provider_name = n.name
-    FROM dw.dim_provider AS d
-    JOIN (SELECT provider_code, MAX(provider_name) AS name FROM staging.rtt_file GROUP BY provider_code) AS n ON n.provider_code = d.provider_code
-    WHERE d.provider_name <> n.name;
-    UPDATE d SET commissioner_name = n.name
-    FROM dw.dim_commissioner AS d
-    JOIN (SELECT commissioner_code, MAX(commissioner_name) AS name FROM staging.rtt_file GROUP BY commissioner_code) AS n ON n.commissioner_code = d.commissioner_code
-    WHERE d.commissioner_name <> n.name;
-END;
-GO
+create or alter procedure etl.update_names @month_key int
+as
+begin
+    set nocount on;
+    if exists (select 1 from etl.load_file where status = 'Loaded' and month_key > @month_key) return;
+    update d set provider_name = n.name
+    from dw.dim_provider as d
+    join (select provider_code, max(provider_name) as name from staging.rtt_file group by provider_code) as n on n.provider_code = d.provider_code
+    where d.provider_name <> n.name;
+    update d set commissioner_name = n.name
+    from dw.dim_commissioner as d
+    join (select commissioner_code, max(commissioner_name) as name from staging.rtt_file group by commissioner_code) as n on n.commissioner_code = d.commissioner_code
+    where d.commissioner_name <> n.name;
+end;
+go
 -- Loads one monthly file. The month is swapped in at the end, so reports never see half of it.
-CREATE OR ALTER PROCEDURE etl.load_month @month_key INT, @file NVARCHAR(260)
-AS
-BEGIN
-    SET NOCOUNT, XACT_ABORT ON;
-    DECLARE @id INT, @sql NVARCHAR(MAX), @hash BINARY(32), @partition INT = $PARTITION.by_month(@month_key), @message NVARCHAR(2000);
-    DECLARE @path NVARCHAR(600) = N'N''' + REPLACE(@file, '''', '''''') + N'''';
-    INSERT etl.load_file (month_key, file_name) VALUES (@month_key, @file);
-    SET @id = SCOPE_IDENTITY();
-    BEGIN TRY
-        SET @sql = N'SELECT @h = HASHBYTES(''SHA2_256'', BulkColumn) FROM OPENROWSET(BULK ' + @path + N', SINGLE_BLOB) AS f;';
-        EXEC sys.sp_executesql @sql, N'@h BINARY(32) OUTPUT', @h = @hash OUTPUT;
-        IF @hash = (SELECT TOP (1) file_hash FROM etl.load_file WHERE month_key = @month_key AND status = 'Loaded' ORDER BY load_id DESC)
-        BEGIN
-            UPDATE etl.load_file SET status = 'Skipped', file_hash = @hash, finished_at = SYSDATETIME() WHERE load_id = @id;
-            RETURN;
-        END;
+create or alter procedure etl.load_month @month_key int, @file nvarchar(260)
+as
+begin
+    set nocount, xact_abort on;
+    declare @id int, @sql nvarchar(max), @hash binary(32), @partition int = $partition.by_month(@month_key), @message nvarchar(2000);
+    declare @path nvarchar(600) = N'N''' + replace(@file, '''', '''''') + N'''';
+    insert etl.load_file (month_key, file_name) values (@month_key, @file);
+    set @id = scope_identity();
+    begin try
+        set @sql = N'select @h = hashbytes(''SHA2_256'', BulkColumn) from openrowset(bulk ' + @path + N', single_blob) as f;';
+        exec sys.sp_executesql @sql, N'@h binary(32) output', @h = @hash output;
+        if @hash = (select top (1) file_hash from etl.load_file where month_key = @month_key and status = 'Loaded' order by load_id desc)
+        begin
+            update etl.load_file set status = 'Skipped', file_hash = @hash, finished_at = sysdatetime() where load_id = @id;
+            return;
+        end;
 
-        TRUNCATE TABLE staging.rtt_file;
-        SET @sql = N'BULK INSERT staging.rtt_file FROM ' + @path
-                 + N' WITH (FORMAT = ''CSV'', FIRSTROW = 2, ROWTERMINATOR = ''0x0a'', TABLOCK);';
-        EXEC sys.sp_executesql @sql;
-        DECLARE @file_rows INT = (SELECT COUNT(*) FROM staging.rtt_file);
+        truncate table staging.rtt_file;
+        set @sql = N'bulk insert staging.rtt_file from ' + @path
+                 + N' with (format = ''CSV'', firstrow = 2, rowterminator = ''0x0a'', tablock);';
+        exec sys.sp_executesql @sql;
+        declare @file_rows int = (select count(*) from staging.rtt_file);
         -- some files have Windows line endings
-        UPDATE staging.rtt_file SET total_all = REPLACE(total_all, CHAR(13), '') WHERE total_all LIKE '%' + CHAR(13);
+        update staging.rtt_file set total_all = replace(total_all, char(13), '') where total_all like '%' + char(13);
 
-        IF @file_rows = 0 THROW 50001, 'The file has no rows.', 1;
-        IF EXISTS (SELECT 1 FROM staging.rtt_file
-                   WHERE TRY_CONVERT(DATE, '1 ' + REPLACE(REPLACE(period, 'RTT-', ''), '-', ' '), 106) IS NULL
-                      OR TRY_CONVERT(DATE, '1 ' + REPLACE(REPLACE(period, 'RTT-', ''), '-', ' '), 106) <> DATEFROMPARTS(@month_key / 100, @month_key % 100, 1))
-            THROW 50002, 'The file is for a different month.', 1;
-        IF EXISTS (SELECT 1 FROM staging.rtt_file AS r WHERE NOT EXISTS (SELECT 1 FROM dw.dim_pathway_type AS t WHERE t.file_code = r.part_type))
-            THROW 50003, 'The file has a part type this load does not know.', 1;
-        IF EXISTS (SELECT 1 FROM staging.rtt_file GROUP BY provider_code, commissioner_code, part_type, specialty_code HAVING COUNT(*) > 1)
-            THROW 50004, 'The file has the same row twice.', 1;
+        if @file_rows = 0 throw 50001, 'The file has no rows.', 1;
+        if exists (select 1 from staging.rtt_file
+                   where try_convert(date, '1 ' + replace(replace(period, 'RTT-', ''), '-', ' '), 106) is null
+                      or try_convert(date, '1 ' + replace(replace(period, 'RTT-', ''), '-', ' '), 106) <> datefromparts(@month_key / 100, @month_key % 100, 1))
+            throw 50002, 'The file is for a different month.', 1;
+        if exists (select 1 from staging.rtt_file as r where not exists (select 1 from dw.dim_pathway_type as t where t.file_code = r.part_type))
+            throw 50003, 'The file has a part type this load does not know.', 1;
+        if exists (select 1 from staging.rtt_file group by provider_code, commissioner_code, part_type, specialty_code having count(*) > 1)
+            throw 50004, 'The file has the same row twice.', 1;
 
-        EXEC etl.add_names;
+        exec etl.add_names;
 
         -- Weekly columns to rows. C_999 is the total, only used in the check below.
-        TRUNCATE TABLE dw.fact_pathways_new;
-        DECLARE @columns NVARCHAR(MAX) =
-            (SELECT STRING_AGG(CAST(CONCAT('(', n, ', r.w', n, ')') AS NVARCHAR(MAX)), ', ')
-             FROM (SELECT TOP (105) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n FROM sys.all_objects) AS x);
-        -- MAXDOP 4: with 12 threads the parts were under 102,400 rows and didn't get compressed
-        SET @sql = N'
-            INSERT dw.fact_pathways_new WITH (TABLOCK)
-            SELECT @month_key, p.provider_key, c.commissioner_key, s.specialty_key, t.pathway_type_key, w.weeks_waited, CAST(w.pathways AS INT)
-            FROM staging.rtt_file AS r
-            JOIN dw.dim_provider     AS p ON p.provider_code = r.provider_code
-            JOIN dw.dim_commissioner AS c ON c.commissioner_code = r.commissioner_code
-            JOIN dw.dim_specialty    AS s ON s.specialty_code = r.specialty_code
-            JOIN dw.dim_pathway_type AS t ON t.file_code = r.part_type
-            CROSS APPLY (VALUES ' + @columns + N',
-                                (NULL, IIF(r.part_type = ''Part_3'', r.total_all, r.unknown_start))) AS w (weeks_waited, pathways)
-            WHERE r.specialty_code <> ''C_999'' AND w.pathways <> ''0'' AND w.pathways <> ''''
-            OPTION (MAXDOP 4);';
-        EXEC sys.sp_executesql @sql, N'@month_key INT', @month_key;
-        DECLARE @fact_rows INT = @@ROWCOUNT;
-        ALTER INDEX cci_fact_pathways_new ON dw.fact_pathways_new REORGANIZE PARTITION = @partition WITH (COMPRESS_ALL_ROW_GROUPS = ON);   -- compress whatever is left
+        truncate table dw.fact_pathways_new;
+        declare @columns nvarchar(max) =
+            (select string_agg(cast(concat('(', n, ', r.w', n, ')') as nvarchar(max)), ', ')
+             from (select top (105) row_number() over (order by (select null)) - 1 as n from sys.all_objects) as x);
+        -- maxdop 4: with 12 threads the parts were under 102,400 rows and didn't get compressed
+        set @sql = N'
+            insert dw.fact_pathways_new with (tablock)
+            select @month_key, p.provider_key, c.commissioner_key, s.specialty_key, t.pathway_type_key, w.weeks_waited, cast(w.pathways as int)
+            from staging.rtt_file as r
+            join dw.dim_provider     as p on p.provider_code = r.provider_code
+            join dw.dim_commissioner as c on c.commissioner_code = r.commissioner_code
+            join dw.dim_specialty    as s on s.specialty_code = r.specialty_code
+            join dw.dim_pathway_type as t on t.file_code = r.part_type
+            cross apply (values ' + @columns + N',
+                                (null, iif(r.part_type = ''Part_3'', r.total_all, r.unknown_start))) as w (weeks_waited, pathways)
+            where r.specialty_code <> ''C_999'' and w.pathways <> ''0'' and w.pathways <> ''''
+            option (maxdop 4);';
+        exec sys.sp_executesql @sql, N'@month_key int', @month_key;
+        declare @fact_rows int = @@rowcount;
+        alter index cci_fact_pathways_new on dw.fact_pathways_new reorganize partition = @partition with (compress_all_row_groups = on);   -- compress whatever is left
 
         -- check against the C_999 totals
-        IF EXISTS (
-            SELECT 1
-            FROM (SELECT p.provider_key, c.commissioner_key, t.pathway_type_key, CAST(r.total_all AS INT) AS pathways
-                  FROM staging.rtt_file AS r
-                  JOIN dw.dim_provider AS p ON p.provider_code = r.provider_code
-                  JOIN dw.dim_commissioner AS c ON c.commissioner_code = r.commissioner_code
-                  JOIN dw.dim_pathway_type AS t ON t.file_code = r.part_type
-                  WHERE r.specialty_code = 'C_999' AND CAST(r.total_all AS INT) <> 0) AS f
-            FULL JOIN (SELECT provider_key, commissioner_key, pathway_type_key, SUM(pathways) AS pathways
-                       FROM dw.fact_pathways_new GROUP BY provider_key, commissioner_key, pathway_type_key) AS n
-              ON n.provider_key = f.provider_key AND n.commissioner_key = f.commissioner_key AND n.pathway_type_key = f.pathway_type_key
-            WHERE f.pathways <> n.pathways OR f.pathways IS NULL OR n.pathways IS NULL)
-            THROW 50005, 'The weekly counts do not add up to the totals in the file.', 1;
+        if exists (
+            select 1
+            from (select p.provider_key, c.commissioner_key, t.pathway_type_key, cast(r.total_all as int) as pathways
+                  from staging.rtt_file as r
+                  join dw.dim_provider as p on p.provider_code = r.provider_code
+                  join dw.dim_commissioner as c on c.commissioner_code = r.commissioner_code
+                  join dw.dim_pathway_type as t on t.file_code = r.part_type
+                  where r.specialty_code = 'C_999' and cast(r.total_all as int) <> 0) as f
+            full join (select provider_key, commissioner_key, pathway_type_key, sum(pathways) as pathways
+                       from dw.fact_pathways_new group by provider_key, commissioner_key, pathway_type_key) as n
+              on n.provider_key = f.provider_key and n.commissioner_key = f.commissioner_key and n.pathway_type_key = f.pathway_type_key
+            where f.pathways <> n.pathways or f.pathways is null or n.pathways is null)
+            throw 50005, 'The weekly counts do not add up to the totals in the file.', 1;
 
-        BEGIN TRANSACTION;
-        TRUNCATE TABLE dw.fact_pathways WITH (PARTITIONS (@partition));
-        ALTER TABLE dw.fact_pathways_new SWITCH PARTITION @partition TO dw.fact_pathways PARTITION @partition;
-        UPDATE etl.load_file SET status = 'Loaded', file_hash = @hash, file_rows = @file_rows, fact_rows = @fact_rows, finished_at = SYSDATETIME(),
-               waiting = (SELECT SUM(pathways) FROM dw.fact_pathways WHERE month_key = @month_key AND pathway_type_key = 1)
-        WHERE load_id = @id;
-        EXEC etl.update_names @month_key;
-        COMMIT;
-    END TRY
-    BEGIN CATCH
-        SET @message = ERROR_MESSAGE();
-        IF @@TRANCOUNT > 0 ROLLBACK;
-        UPDATE etl.load_file SET status = 'Refused', finished_at = SYSDATETIME(), error_message = @message WHERE load_id = @id;
-        THROW;
-    END CATCH;
-END;
-GO
+        begin transaction;
+        truncate table dw.fact_pathways with (partitions (@partition));
+        alter table dw.fact_pathways_new switch partition @partition to dw.fact_pathways partition @partition;
+        update etl.load_file set status = 'Loaded', file_hash = @hash, file_rows = @file_rows, fact_rows = @fact_rows, finished_at = sysdatetime(),
+               waiting = (select sum(pathways) from dw.fact_pathways where month_key = @month_key and pathway_type_key = 1)
+        where load_id = @id;
+        exec etl.update_names @month_key;
+        commit;
+    end try
+    begin catch
+        set @message = error_message();
+        if @@trancount > 0 rollback;
+        update etl.load_file set status = 'Refused', finished_at = sysdatetime(), error_message = @message where load_id = @id;
+        throw;
+    end catch;
+end;
+go

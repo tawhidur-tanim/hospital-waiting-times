@@ -1,103 +1,103 @@
-USE HospitalWaits;
-GO
+use HospitalWaits;
+go
 -- Fills dw.trust_month, so the reports don't read the 74 million row table.
-CREATE OR ALTER PROCEDURE report.refresh
-AS
-BEGIN
-    SET NOCOUNT, XACT_ABORT ON;
-    DECLARE @all TINYINT = (SELECT specialty_key FROM dw.dim_specialty WHERE specialty_code = 'C_999');
+create or alter procedure report.refresh
+as
+begin
+    set nocount, xact_abort on;
+    declare @all tinyint = (select specialty_key from dw.dim_specialty where specialty_code = 'C_999');
 
     -- the second grouping set gives the trust total (C_999)
-    SELECT f.month_key, f.provider_key, COALESCE(f.specialty_key, @all) AS specialty_key, f.weeks_waited, SUM(f.pathways) AS pathways
-    INTO #weeks
-    FROM dw.fact_pathways AS f
-    JOIN dw.dim_provider AS p ON p.provider_key = f.provider_key
-    WHERE p.is_nhs_trust = 1 AND f.pathway_type_key = 1
-    GROUP BY GROUPING SETS ((f.month_key, f.provider_key, f.specialty_key, f.weeks_waited), (f.month_key, f.provider_key, f.weeks_waited));
+    select f.month_key, f.provider_key, coalesce(f.specialty_key, @all) as specialty_key, f.weeks_waited, sum(f.pathways) as pathways
+    into #weeks
+    from dw.fact_pathways as f
+    join dw.dim_provider as p on p.provider_key = f.provider_key
+    where p.is_nhs_trust = 1 and f.pathway_type_key = 1
+    group by grouping sets ((f.month_key, f.provider_key, f.specialty_key, f.weeks_waited), (f.month_key, f.provider_key, f.weeks_waited));
 
     -- For the median and 92nd percentile. Assumes waits are spread evenly within a week.
-    SELECT month_key, provider_key, specialty_key, weeks_waited, pathways,
-           SUM(pathways) OVER (PARTITION BY month_key, provider_key, specialty_key ORDER BY weeks_waited ROWS UNBOUNDED PRECEDING) AS running,
-           SUM(pathways) OVER (PARTITION BY month_key, provider_key, specialty_key) AS waiting
-    INTO #running
-    FROM #weeks;
+    select month_key, provider_key, specialty_key, weeks_waited, pathways,
+           sum(pathways) over (partition by month_key, provider_key, specialty_key order by weeks_waited rows unbounded preceding) as running,
+           sum(pathways) over (partition by month_key, provider_key, specialty_key) as waiting
+    into #running
+    from #weeks;
 
-    SELECT month_key, provider_key, specialty_key, MAX(waiting) AS waiting,
-           SUM(IIF(weeks_waited < 18, pathways, 0)) AS within_18_weeks,
-           SUM(IIF(weeks_waited >= 52, pathways, 0)) AS over_52_weeks,
-           SUM(IIF(weeks_waited >= 65, pathways, 0)) AS over_65_weeks,
-           MAX(IIF(running >= 0.5  * waiting AND running - pathways < 0.5  * waiting, weeks_waited + (0.5  * waiting - (running - pathways)) / pathways, NULL)) AS median_weeks,
-           MAX(IIF(running >= 0.92 * waiting AND running - pathways < 0.92 * waiting, weeks_waited + (0.92 * waiting - (running - pathways)) / pathways, NULL)) AS p92_weeks
-    INTO #waiting
-    FROM #running
-    GROUP BY month_key, provider_key, specialty_key;
+    select month_key, provider_key, specialty_key, max(waiting) as waiting,
+           sum(iif(weeks_waited < 18, pathways, 0)) as within_18_weeks,
+           sum(iif(weeks_waited >= 52, pathways, 0)) as over_52_weeks,
+           sum(iif(weeks_waited >= 65, pathways, 0)) as over_65_weeks,
+           max(iif(running >= 0.5  * waiting and running - pathways < 0.5  * waiting, weeks_waited + (0.5  * waiting - (running - pathways)) / pathways, null)) as median_weeks,
+           max(iif(running >= 0.92 * waiting and running - pathways < 0.92 * waiting, weeks_waited + (0.92 * waiting - (running - pathways)) / pathways, null)) as p92_weeks
+    into #waiting
+    from #running
+    group by month_key, provider_key, specialty_key;
 
-    SELECT f.month_key, f.provider_key, COALESCE(f.specialty_key, @all) AS specialty_key,
-           SUM(IIF(f.pathway_type_key = 5, f.pathways, 0)) AS new_pathways, SUM(IIF(f.pathway_type_key IN (3, 4), f.pathways, 0)) AS treated
-    INTO #flow
-    FROM dw.fact_pathways AS f
-    JOIN dw.dim_provider AS p ON p.provider_key = f.provider_key
-    WHERE p.is_nhs_trust = 1 AND f.pathway_type_key IN (3, 4, 5)
-    GROUP BY GROUPING SETS ((f.month_key, f.provider_key, f.specialty_key), (f.month_key, f.provider_key));
+    select f.month_key, f.provider_key, coalesce(f.specialty_key, @all) as specialty_key,
+           sum(iif(f.pathway_type_key = 5, f.pathways, 0)) as new_pathways, sum(iif(f.pathway_type_key in (3, 4), f.pathways, 0)) as treated
+    into #flow
+    from dw.fact_pathways as f
+    join dw.dim_provider as p on p.provider_key = f.provider_key
+    where p.is_nhs_trust = 1 and f.pathway_type_key in (3, 4, 5)
+    group by grouping sets ((f.month_key, f.provider_key, f.specialty_key), (f.month_key, f.provider_key));
 
-    BEGIN TRANSACTION;
-    TRUNCATE TABLE dw.trust_month;
-    INSERT dw.trust_month
-    SELECT COALESCE(w.month_key, f.month_key), COALESCE(w.provider_key, f.provider_key), COALESCE(w.specialty_key, f.specialty_key),
-           COALESCE(w.waiting, 0), COALESCE(w.within_18_weeks, 0), COALESCE(w.over_52_weeks, 0), COALESCE(w.over_65_weeks, 0),
-           w.median_weeks, w.p92_weeks, COALESCE(f.new_pathways, 0), COALESCE(f.treated, 0)
-    FROM #waiting AS w
-    FULL JOIN #flow AS f ON f.month_key = w.month_key AND f.provider_key = w.provider_key AND f.specialty_key = w.specialty_key;
-    COMMIT;
-END;
-GO
-CREATE OR ALTER VIEW report.trust_month AS
-SELECT m.month_key, m.month_end, p.provider_code, p.provider_name, s.specialty_code, s.specialty_name,
+    begin transaction;
+    truncate table dw.trust_month;
+    insert dw.trust_month
+    select coalesce(w.month_key, f.month_key), coalesce(w.provider_key, f.provider_key), coalesce(w.specialty_key, f.specialty_key),
+           coalesce(w.waiting, 0), coalesce(w.within_18_weeks, 0), coalesce(w.over_52_weeks, 0), coalesce(w.over_65_weeks, 0),
+           w.median_weeks, w.p92_weeks, coalesce(f.new_pathways, 0), coalesce(f.treated, 0)
+    from #waiting as w
+    full join #flow as f on f.month_key = w.month_key and f.provider_key = w.provider_key and f.specialty_key = w.specialty_key;
+    commit;
+end;
+go
+create or alter view report.trust_month as
+select m.month_key, m.month_end, p.provider_code, p.provider_name, s.specialty_code, s.specialty_name,
        t.waiting, t.within_18_weeks, t.over_52_weeks, t.over_65_weeks, t.median_weeks, t.p92_weeks, t.new_pathways, t.treated,
-       CAST(100.0 * t.within_18_weeks / NULLIF(t.waiting, 0) AS DECIMAL(5,2)) AS within_18_pct,
-       CAST(100.0 * t.over_52_weeks   / NULLIF(t.waiting, 0) AS DECIMAL(5,2)) AS over_52_pct,
-       -- left without treatment, not published. NULL if the month before is missing
-       IIF(DATEDIFF(MONTH, LAG(m.month_end) OVER (PARTITION BY t.provider_key, t.specialty_key ORDER BY t.month_key), m.month_end) = 1,
-           LAG(t.waiting) OVER (PARTITION BY t.provider_key, t.specialty_key ORDER BY t.month_key) + t.new_pathways - t.treated - t.waiting, NULL) AS left_another_way
-FROM dw.trust_month AS t
-JOIN dw.dim_month     AS m ON m.month_key = t.month_key
-JOIN dw.dim_provider  AS p ON p.provider_key = t.provider_key
-JOIN dw.dim_specialty AS s ON s.specialty_key = t.specialty_key;
-GO
+       cast(100.0 * t.within_18_weeks / nullif(t.waiting, 0) as decimal(5,2)) as within_18_pct,
+       cast(100.0 * t.over_52_weeks   / nullif(t.waiting, 0) as decimal(5,2)) as over_52_pct,
+       -- left without treatment, not published. null if the month before is missing
+       iif(datediff(month, lag(m.month_end) over (partition by t.provider_key, t.specialty_key order by t.month_key), m.month_end) = 1,
+           lag(t.waiting) over (partition by t.provider_key, t.specialty_key order by t.month_key) + t.new_pathways - t.treated - t.waiting, null) as left_another_way
+from dw.trust_month as t
+join dw.dim_month     as m on m.month_key = t.month_key
+join dw.dim_provider  as p on p.provider_key = t.provider_key
+join dw.dim_specialty as s on s.specialty_key = t.specialty_key;
+go
 -- XmR chart, 2.66 is the standard number. The latest six months are left out,
 -- otherwise a slow change would move the range along with it.
-CREATE OR ALTER VIEW report.monthly_change AS
-WITH figures AS (
-    SELECT t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.higher_is_better, x.value
-    FROM report.trust_month AS t
-    CROSS APPLY (VALUES ('% under 18 weeks',           1,    CAST(t.within_18_pct AS FLOAT)),
-                        ('% waiting 52 weeks or more', 0,    CAST(t.over_52_pct AS FLOAT)),
-                        ('Waiting',                    0,    CAST(t.waiting AS FLOAT)),
-                        ('New pathways',               NULL, CAST(t.new_pathways AS FLOAT)),
-                        ('Treated',                    1,    CAST(t.treated AS FLOAT))) AS x (measure, higher_is_better, value)
-    WHERE x.value IS NOT NULL
-), moves AS (
-    SELECT *, ABS(value - LAG(value) OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key)) AS moved
-    FROM figures
-), ranges AS (
-    SELECT *,
-           COUNT(moved) OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key ROWS BETWEEN 17 PRECEDING AND 6 PRECEDING) AS months_used,
-           AVG(value)   OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key ROWS BETWEEN 17 PRECEDING AND 6 PRECEDING) AS usual,
-           AVG(moved)   OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key ROWS BETWEEN 16 PRECEDING AND 6 PRECEDING) AS usual_move,
-           MIN(value)   OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key ROWS BETWEEN 5 PRECEDING AND CURRENT ROW)  AS low_6,
-           MAX(value)   OVER (PARTITION BY provider_code, specialty_code, measure ORDER BY month_key ROWS BETWEEN 5 PRECEDING AND CURRENT ROW)  AS high_6
-    FROM moves
+create or alter view report.monthly_change as
+with figures as (
+    select t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.higher_is_better, x.value
+    from report.trust_month as t
+    cross apply (values ('% under 18 weeks',           1,    cast(t.within_18_pct as float)),
+                        ('% waiting 52 weeks or more', 0,    cast(t.over_52_pct as float)),
+                        ('Waiting',                    0,    cast(t.waiting as float)),
+                        ('New pathways',               null, cast(t.new_pathways as float)),
+                        ('Treated',                    1,    cast(t.treated as float))) as x (measure, higher_is_better, value)
+    where x.value is not null
+), moves as (
+    select *, abs(value - lag(value) over (partition by provider_code, specialty_code, measure order by month_key)) as moved
+    from figures
+), ranges as (
+    select *,
+           count(moved) over (partition by provider_code, specialty_code, measure order by month_key rows between 17 preceding and 6 preceding) as months_used,
+           avg(value)   over (partition by provider_code, specialty_code, measure order by month_key rows between 17 preceding and 6 preceding) as usual,
+           avg(moved)   over (partition by provider_code, specialty_code, measure order by month_key rows between 16 preceding and 6 preceding) as usual_move,
+           min(value)   over (partition by provider_code, specialty_code, measure order by month_key rows between 5 preceding and current row)  as low_6,
+           max(value)   over (partition by provider_code, specialty_code, measure order by month_key rows between 5 preceding and current row)  as high_6
+    from moves
 )
-SELECT month_key, month_end, provider_code, specialty_code, specialty_name, measure, higher_is_better, value, usual,
-       usual - 2.66 * usual_move AS low, usual + 2.66 * usual_move AS high,
-       CASE WHEN value > usual + 2.66 * usual_move THEN 'Above usual range'
-            WHEN value < usual - 2.66 * usual_move THEN 'Below usual range'
-            WHEN low_6  > usual THEN 'Higher for six months'
-            WHEN high_6 < usual THEN 'Lower for six months'
-            ELSE 'No clear change' END AS result
-FROM ranges
-WHERE months_used >= 11;
-GO
-EXEC report.refresh;
-SELECT COUNT(*) AS trust_months, COUNT(DISTINCT provider_key) AS trusts, COUNT(DISTINCT month_key) AS months FROM dw.trust_month;
-GO
+select month_key, month_end, provider_code, specialty_code, specialty_name, measure, higher_is_better, value, usual,
+       usual - 2.66 * usual_move as low, usual + 2.66 * usual_move as high,
+       case when value > usual + 2.66 * usual_move then 'Above usual range'
+            when value < usual - 2.66 * usual_move then 'Below usual range'
+            when low_6  > usual then 'Higher for six months'
+            when high_6 < usual then 'Lower for six months'
+            else 'No clear change' end as result
+from ranges
+where months_used >= 11;
+go
+exec report.refresh;
+select count(*) as trust_months, count(distinct provider_key) as trusts, count(distinct month_key) as months from dw.trust_month;
+go

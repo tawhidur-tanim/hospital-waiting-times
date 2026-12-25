@@ -1,109 +1,109 @@
-USE HospitalWaits;
-GO
-CREATE TABLE dw.dim_month (
-    month_key      INT      NOT NULL PRIMARY KEY,   -- yyyymm
-    month_end      DATE     NOT NULL UNIQUE,
-    month_name     CHAR(8)  NOT NULL,               -- Sep 2026
-    financial_year CHAR(7)  NOT NULL                -- 2026/27
+use HospitalWaits;
+go
+create table dw.dim_month (
+    month_key      int      not null primary key,   -- yyyymm
+    month_end      date     not null unique,
+    month_name     char(8)  not null,               -- Sep 2026
+    financial_year char(7)  not null                -- 2026/27
 );
-INSERT dw.dim_month (month_key, month_end, month_name, financial_year)
-SELECT YEAR(d) * 100 + MONTH(d), EOMONTH(d), FORMAT(d, 'MMM yyyy', 'en-GB'), CONCAT(fy, '/', RIGHT(fy + 1, 2))
-FROM (SELECT TOP (108) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n FROM sys.all_objects) AS x
-CROSS APPLY (SELECT DATEADD(MONTH, n, CAST('2021-04-01' AS DATE)) AS d) AS m
-CROSS APPLY (SELECT YEAR(d) - IIF(MONTH(d) < 4, 1, 0) AS fy) AS y;
+insert dw.dim_month (month_key, month_end, month_name, financial_year)
+select year(d) * 100 + month(d), eomonth(d), format(d, 'MMM yyyy', 'en-GB'), concat(fy, '/', right(fy + 1, 2))
+from (select top (108) row_number() over (order by (select null)) - 1 as n from sys.all_objects) as x
+cross apply (select dateadd(month, n, cast('2021-04-01' as date)) as d) as m
+cross apply (select year(d) - iif(month(d) < 4, 1, 0) as fy) as y;
 
-CREATE TABLE dw.dim_provider (
-    provider_key  SMALLINT IDENTITY PRIMARY KEY,
-    provider_code VARCHAR(10)  NOT NULL UNIQUE,
-    provider_name VARCHAR(120) NOT NULL,            -- the latest name in the files
-    is_nhs_trust  AS CAST(IIF(provider_code LIKE 'R__', 1, 0) AS BIT) PERSISTED
+create table dw.dim_provider (
+    provider_key  smallint identity primary key,
+    provider_code varchar(10)  not null unique,
+    provider_name varchar(120) not null,            -- the latest name in the files
+    is_nhs_trust  as cast(iif(provider_code like 'R__', 1, 0) as bit) persisted
 );
-CREATE TABLE dw.dim_commissioner (
-    commissioner_key  SMALLINT IDENTITY PRIMARY KEY,
-    commissioner_code VARCHAR(10)  NOT NULL UNIQUE,
-    commissioner_name VARCHAR(120) NOT NULL
+create table dw.dim_commissioner (
+    commissioner_key  smallint identity primary key,
+    commissioner_code varchar(10)  not null unique,
+    commissioner_name varchar(120) not null
 );
-CREATE TABLE dw.dim_specialty (
-    specialty_key  TINYINT IDENTITY PRIMARY KEY,
-    specialty_code VARCHAR(10) NOT NULL UNIQUE,
-    specialty_name VARCHAR(60) NOT NULL
+create table dw.dim_specialty (
+    specialty_key  tinyint identity primary key,
+    specialty_code varchar(10) not null unique,
+    specialty_name varchar(60) not null
 );
-CREATE TABLE dw.dim_pathway_type (
-    pathway_type_key TINYINT     NOT NULL PRIMARY KEY,
-    file_code        VARCHAR(10) NOT NULL UNIQUE,   -- as written in the file
-    pathway_type     VARCHAR(40) NOT NULL
+create table dw.dim_pathway_type (
+    pathway_type_key tinyint     not null primary key,
+    file_code        varchar(10) not null unique,   -- as written in the file
+    pathway_type     varchar(40) not null
 );
-INSERT dw.dim_pathway_type VALUES
+insert dw.dim_pathway_type values
     (1, 'Part_2',  'Waiting'),
     (2, 'Part_2A', 'Waiting, admission decided'),   -- already counted in type 1
     (3, 'Part_1A', 'Treated, admitted'),
     (4, 'Part_1B', 'Treated, not admitted'),
     (5, 'Part_3',  'New');
-GO
+go
 -- One partition a month, so one month can be replaced on its own.
-DECLARE @months NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(month_key AS VARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY month_key) FROM dw.dim_month);
-EXEC ('CREATE PARTITION FUNCTION by_month (INT) AS RANGE RIGHT FOR VALUES (' + @months + ');');
-CREATE PARTITION SCHEME by_month AS PARTITION by_month ALL TO ([PRIMARY]);
-GO
+declare @months nvarchar(max) = (select string_agg(cast(month_key as varchar(max)), ', ') within group (order by month_key) from dw.dim_month);
+exec ('create partition function by_month (int) as range right for values (' + @months + ');');
+create partition scheme by_month as partition by_month all to ([PRIMARY]);
+go
 -- One row for each week of waiting. Weeks with a count of 0 aren't stored.
-CREATE TABLE dw.fact_pathways (
-    month_key        INT      NOT NULL,
-    provider_key     SMALLINT NOT NULL,
-    commissioner_key SMALLINT NOT NULL,
-    specialty_key    TINYINT  NOT NULL,
-    pathway_type_key TINYINT  NOT NULL,
-    weeks_waited     TINYINT  NULL,                 -- full weeks, 104 = 104 or more, NULL = not known or a new pathway
-    pathways         INT      NOT NULL,
-    INDEX cci_fact_pathways CLUSTERED COLUMNSTORE
-) ON by_month (month_key);
+create table dw.fact_pathways (
+    month_key        int      not null,
+    provider_key     smallint not null,
+    commissioner_key smallint not null,
+    specialty_key    tinyint  not null,
+    pathway_type_key tinyint  not null,
+    weeks_waited     tinyint  null,                 -- full weeks, 104 = 104 or more, null = not known or a new pathway
+    pathways         int      not null,
+    index cci_fact_pathways clustered columnstore
+) on by_month (month_key);
 -- A month is built here, then switched into the table above. Both need the same columns and index.
-CREATE TABLE dw.fact_pathways_new (
-    month_key        INT      NOT NULL,
-    provider_key     SMALLINT NOT NULL,
-    commissioner_key SMALLINT NOT NULL,
-    specialty_key    TINYINT  NOT NULL,
-    pathway_type_key TINYINT  NOT NULL,
-    weeks_waited     TINYINT  NULL,
-    pathways         INT      NOT NULL,
-    INDEX cci_fact_pathways_new CLUSTERED COLUMNSTORE
-) ON by_month (month_key);
+create table dw.fact_pathways_new (
+    month_key        int      not null,
+    provider_key     smallint not null,
+    commissioner_key smallint not null,
+    specialty_key    tinyint  not null,
+    pathway_type_key tinyint  not null,
+    weeks_waited     tinyint  null,
+    pathways         int      not null,
+    index cci_fact_pathways_new clustered columnstore
+) on by_month (month_key);
 
 -- Filled by report.refresh.
-CREATE TABLE dw.trust_month (
-    month_key        INT          NOT NULL REFERENCES dw.dim_month,
-    provider_key     SMALLINT     NOT NULL REFERENCES dw.dim_provider,
-    specialty_key    TINYINT      NOT NULL REFERENCES dw.dim_specialty,
-    waiting          INT          NOT NULL,
-    within_18_weeks  INT          NOT NULL,
-    over_52_weeks    INT          NOT NULL,
-    over_65_weeks    INT          NOT NULL,
-    median_weeks     DECIMAL(5,1) NULL,
-    p92_weeks        DECIMAL(5,1) NULL,             -- 92% have waited less than this
-    new_pathways     INT          NOT NULL,
-    treated          INT          NOT NULL,
-    PRIMARY KEY (provider_key, specialty_key, month_key)
+create table dw.trust_month (
+    month_key        int          not null references dw.dim_month,
+    provider_key     smallint     not null references dw.dim_provider,
+    specialty_key    tinyint      not null references dw.dim_specialty,
+    waiting          int          not null,
+    within_18_weeks  int          not null,
+    over_52_weeks    int          not null,
+    over_65_weeks    int          not null,
+    median_weeks     decimal(5,1) null,
+    p92_weeks        decimal(5,1) null,             -- 92% have waited less than this
+    new_pathways     int          not null,
+    treated          int          not null,
+    primary key (provider_key, specialty_key, month_key)
 );
-GO
-CREATE TABLE etl.load_file (
-    load_id       INT IDENTITY PRIMARY KEY,
-    month_key     INT            NOT NULL,
-    file_name     NVARCHAR(260)  NOT NULL,
-    file_hash     BINARY(32)     NULL,
-    status        VARCHAR(10)    NOT NULL DEFAULT 'Running',   -- Loaded, Skipped or Refused
-    file_rows     INT            NULL,
-    fact_rows     INT            NULL,
-    waiting       INT            NULL,
-    started_at    DATETIME2(3)   NOT NULL DEFAULT SYSDATETIME(),
-    finished_at   DATETIME2(3)   NULL,
-    error_message NVARCHAR(2000) NULL
+go
+create table etl.load_file (
+    load_id       int identity primary key,
+    month_key     int            not null,
+    file_name     nvarchar(260)  not null,
+    file_hash     binary(32)     null,
+    status        varchar(10)    not null default 'Running',   -- Loaded, Skipped or Refused
+    file_rows     int            null,
+    fact_rows     int            null,
+    waiting       int            null,
+    started_at    datetime2(3)   not null default sysdatetime(),
+    finished_at   datetime2(3)   null,
+    error_message nvarchar(2000) null
 );
-GO
+go
 -- w0 to w104 are the 105 weekly counts
-DECLARE @weeks NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(CONCAT('w', value, ' VARCHAR(20)') AS VARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY value)
-                                FROM (SELECT TOP (105) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS value FROM sys.all_objects) AS n);
-EXEC ('CREATE TABLE staging.rtt_file (
-    period VARCHAR(40), provider_parent_code VARCHAR(20), provider_parent_name VARCHAR(200), provider_code VARCHAR(20), provider_name VARCHAR(200),
-    commissioner_parent_code VARCHAR(20), commissioner_parent_name VARCHAR(200), commissioner_code VARCHAR(20), commissioner_name VARCHAR(200),
-    part_type VARCHAR(20), part_name VARCHAR(100), specialty_code VARCHAR(20), specialty_name VARCHAR(100), ' + @weeks + ',
-    total VARCHAR(20), unknown_start VARCHAR(20), total_all VARCHAR(20));');
-GO
+declare @weeks nvarchar(max) = (select string_agg(cast(concat('w', value, ' varchar(20)') as varchar(max)), ', ') within group (order by value)
+                                from (select top (105) row_number() over (order by (select null)) - 1 as value from sys.all_objects) as n);
+exec ('create table staging.rtt_file (
+    period varchar(40), provider_parent_code varchar(20), provider_parent_name varchar(200), provider_code varchar(20), provider_name varchar(200),
+    commissioner_parent_code varchar(20), commissioner_parent_name varchar(200), commissioner_code varchar(20), commissioner_name varchar(200),
+    part_type varchar(20), part_name varchar(100), specialty_code varchar(20), specialty_name varchar(100), ' + @weeks + ',
+    total varchar(20), unknown_start varchar(20), total_all varchar(20));');
+go
