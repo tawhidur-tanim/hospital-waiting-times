@@ -2,6 +2,27 @@
 
 The source is NHS England's "Full CSV data file" for referral to treatment (RTT) waiting times. The NHS calls each wait a pathway. It starts with the referral and stops when treatment starts, or when treatment isn't needed.
 
+## Tables
+
+```mermaid
+erDiagram
+    dim_month ||--o{ fact_pathways : "month_key"
+    dim_provider ||--o{ fact_pathways : "provider_key"
+    dim_commissioner ||--o{ fact_pathways : "commissioner_key"
+    dim_specialty ||--o{ fact_pathways : "specialty_key"
+    dim_pathway_type ||--o{ fact_pathways : "pathway_type_key"
+    dim_month ||--o{ trust_month : "month_key"
+    dim_provider ||--o{ trust_month : "provider_key"
+    dim_specialty ||--o{ trust_month : "specialty_key"
+```
+
+| Table | One row for each |
+|---|---|
+| `dw.fact_pathways` | month, provider, commissioner, specialty, type and week of waiting |
+| `dw.trust_month` | NHS trust, specialty and month |
+| `dw.forecast` | trust, measure and month ahead |
+| `etl.load_file` | file loaded, skipped or refused, with the reason |
+
 ## Measures
 
 These are in `report.trust_month`, one row per NHS trust, specialty and month.
@@ -40,7 +61,7 @@ These are in `report.trust_month`, one row per NHS trust, specialty and month.
 
 ## Usual range
 
-`report.monthly_change` compares each month with the usual range.
+`report.monthly_change` compares each month with the usual range (an XmR chart). The range comes from 12 earlier months and leaves out the latest six.
 
 | Result | Meaning |
 |---|---|
