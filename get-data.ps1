@@ -20,8 +20,9 @@ foreach ($zip in Get-ChildItem $folder -Filter *.zip) {
     $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
     try {
         $entry = $archive.Entries | Where-Object Name -like '*.csv' | Select-Object -First 1
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $csv)
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$csv.part", $true)
     }
     finally { $archive.Dispose() }
+    Move-Item "$csv.part" $csv
 }
 Write-Host "$((Get-ChildItem $folder -Filter 20*.csv).Count) months are ready to load."
