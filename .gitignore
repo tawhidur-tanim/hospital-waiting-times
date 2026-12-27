@@ -3,6 +3,10 @@
 /data/*.zip
 /data/*.part
 /automation/output/
+~$*
+*.pbix
+.venv/
+venv/
 .pbi/
 __pycache__/
 .pytest_cache/
