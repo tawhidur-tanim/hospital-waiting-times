@@ -14,7 +14,10 @@ insert dw.test_indexed with (tablock) select * from dw.fact_pathways;
 go
 create table #timing (design varchar(20), question varchar(40), run int, ms int);
 declare @design varchar(20), @table sysname, @run int, @sql nvarchar(max), @start datetime2;
-declare designs cursor local for select * from (values ('Plain table', 'dw.test_plain'), ('Indexed', 'dw.test_indexed'), ('Columnstore', 'dw.fact_pathways')) as d (design, name);
+declare designs cursor local for
+    select * from (values ('Plain table', 'dw.test_plain'),
+                          ('Indexed',     'dw.test_indexed'),
+                          ('Columnstore', 'dw.fact_pathways')) as d (design, name);
 open designs;
 fetch next from designs into @design, @table;
 while @@fetch_status = 0
@@ -39,10 +42,12 @@ begin
     end;
     fetch next from designs into @design, @table;
 end;
-select distinct design, question, percentile_cont(0.5) within group (order by ms) over (partition by design, question) as median_ms
+select distinct design, question,
+       percentile_cont(0.5) within group (order by ms) over (partition by design, question) as median_ms
 from #timing where run > 0 order by question, median_ms desc;
 select object_name(object_id) as table_name, sum(row_count) as row_count, sum(used_page_count) / 128 as mb
-from sys.dm_db_partition_stats where object_id in (object_id('dw.test_plain'), object_id('dw.test_indexed'), object_id('dw.fact_pathways'))
+from sys.dm_db_partition_stats
+where object_id in (object_id('dw.test_plain'), object_id('dw.test_indexed'), object_id('dw.fact_pathways'))
 group by object_id order by mb desc;
 drop table dw.test_plain, dw.test_indexed;
 go

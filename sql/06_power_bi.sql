@@ -63,7 +63,8 @@ cross apply (
     union all
     select l.month_end, l.waiting, l.waiting, l.waiting
 ) as x
-where exists (select 1 from dw.forecast as f where f.provider_code = l.trust_code and f.measure = 'waiting' and f.month_end = eomonth(l.month_end, 1));
+where exists (select 1 from dw.forecast as f
+              where f.provider_code = l.trust_code and f.measure = 'waiting' and f.month_end = eomonth(l.month_end, 1));
 go
 select (select count(*) from report.dashboard_trust) as trusts, (select count(*) from report.dashboard_waits) as waits_rows,
        (select count(distinct trust_code) from report.dashboard_forecast) as trusts_forecast;

@@ -41,7 +41,8 @@ insert dw.dim_pathway_type values
     (5, 'Part_3',  'New');
 go
 -- One partition a month, so one month can be replaced on its own.
-declare @months nvarchar(max) = (select string_agg(cast(month_key as varchar(max)), ', ') within group (order by month_key) from dw.dim_month);
+declare @months nvarchar(max) =
+    (select string_agg(cast(month_key as varchar(max)), ', ') within group (order by month_key) from dw.dim_month);
 exec ('create partition function by_month (int) as range right for values (' + @months + ');');
 create partition scheme by_month as partition by_month all to ([PRIMARY]);
 go
@@ -99,11 +100,15 @@ create table etl.load_file (
 );
 go
 -- w0 to w104 are the 105 weekly counts
-declare @weeks nvarchar(max) = (select string_agg(cast(concat('w', value, ' varchar(20)') as varchar(max)), ', ') within group (order by value)
-                                from (select top (105) row_number() over (order by (select null)) - 1 as value from sys.all_objects) as n);
+declare @weeks nvarchar(max) =
+    (select string_agg(cast(concat('w', n, ' varchar(20)') as varchar(max)), ', ') within group (order by n)
+     from (select top (105) row_number() over (order by (select null)) - 1 as n from sys.all_objects) as x);
 exec ('create table staging.rtt_file (
-    period varchar(40), provider_parent_code varchar(20), provider_parent_name varchar(200), provider_code varchar(20), provider_name varchar(200),
-    commissioner_parent_code varchar(20), commissioner_parent_name varchar(200), commissioner_code varchar(20), commissioner_name varchar(200),
+    period varchar(40),
+    provider_parent_code varchar(20), provider_parent_name varchar(200),
+    provider_code varchar(20), provider_name varchar(200),
+    commissioner_parent_code varchar(20), commissioner_parent_name varchar(200),
+    commissioner_code varchar(20), commissioner_name varchar(200),
     part_type varchar(20), part_name varchar(100), specialty_code varchar(20), specialty_name varchar(100), ' + @weeks + ',
     total varchar(20), unknown_start varchar(20), total_all varchar(20));');
 go

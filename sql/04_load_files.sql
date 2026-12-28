@@ -4,7 +4,8 @@ go
 set nocount on;
 declare @month_key int, @file nvarchar(260), @exists int;
 declare months cursor local fast_forward for
-    select month_key, concat(N'$(DataFolder)/', left(month_key, 4), N'-', right(month_key, 2), N'.csv') from dw.dim_month order by month_key;
+    select month_key, concat(N'$(DataFolder)/', left(month_key, 4), N'-', right(month_key, 2), N'.csv')
+    from dw.dim_month order by month_key;
 open months;
 fetch next from months into @month_key, @file;
 while @@fetch_status = 0
