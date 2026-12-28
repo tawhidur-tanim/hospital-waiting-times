@@ -154,6 +154,17 @@ def test_choice_of_specialties():
     assert "These 5" in worse_text(7)
 
 
+def test_bigger_list_first_when_level():
+    specialties = {"C_999": TOTAL["C_999"]}
+    results = {"C_999": NORMAL["C_999"]}
+    for size in (700, 900, 600, 800):
+        specialties[f"S{size}"] = ((size, 500, 0), (size, 400, 0))
+        results[f"S{size}"] = {UNDER_18: "Above usual range"}
+    figures, ranges = make(specialties, results)
+    better = choose_specialties(compare(figures, ranges, MONTH))[1]
+    assert list(better.index) == ["S900", "S800", "S700"]
+
+
 def test_trust_with_nothing_worse():
     specialties = {
         "C_999": TOTAL["C_999"],

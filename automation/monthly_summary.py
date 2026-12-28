@@ -161,8 +161,9 @@ def choose_specialties(table):
     better = better & ~worse & under_18_held & over_52_held
 
     rows["fall"] = rows["over_52_weeks_before"] - rows["over_52_weeks"]
-    worse_rows = rows[worse].sort_values("over_52_weeks", ascending=False)
-    better_rows = rows[better].sort_values("fall", ascending=False).head(MAX_BETTER)
+    # if two are level, the bigger list goes first
+    worse_rows = rows[worse].sort_values(["over_52_weeks", "waiting"], ascending=False)
+    better_rows = rows[better].sort_values(["fall", "waiting"], ascending=False).head(MAX_BETTER)
     return worse_rows, better_rows
 
 
