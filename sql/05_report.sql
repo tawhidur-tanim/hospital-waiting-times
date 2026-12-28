@@ -68,14 +68,14 @@ go
 -- otherwise a slow change would move the range along with it.
 create or alter view report.monthly_change as
 with figures as (
-    select t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.higher_is_better, x.value
+    select t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.value
     from report.trust_month as t
     -- decimals, because float rounding put figures that never change outside their range
-    cross apply (values ('% under 18 weeks',           1,    t.within_18_pct),
-                        ('% waiting 52 weeks or more', 0,    t.over_52_pct),
-                        ('Waiting',                    0,    t.waiting),
-                        ('New pathways',               null, t.new_pathways),
-                        ('Treated',                    1,    t.treated)) as x (measure, higher_is_better, value)
+    cross apply (values ('% under 18 weeks',           t.within_18_pct),
+                        ('% waiting 52 weeks or more', t.over_52_pct),
+                        ('Waiting',                    t.waiting),
+                        ('New pathways',               t.new_pathways),
+                        ('Treated',                    t.treated)) as x (measure, value)
     where x.value is not null
 ), moves as (
     select *, abs(value - lag(value) over (partition by provider_code, specialty_code, measure order by month_key)) as moved
@@ -89,7 +89,7 @@ with figures as (
            max(value)   over (partition by provider_code, specialty_code, measure order by month_key rows between 5 preceding and current row)  as high_6
     from moves
 )
-select month_key, month_end, provider_code, specialty_code, specialty_name, measure, higher_is_better, value, usual,
+select month_key, month_end, provider_code, specialty_code, specialty_name, measure, value, usual,
        usual - 2.66 * usual_move as low, usual + 2.66 * usual_move as high,
        case when value > usual + 2.66 * usual_move then 'Above usual range'
             when value < usual - 2.66 * usual_move then 'Below usual range'

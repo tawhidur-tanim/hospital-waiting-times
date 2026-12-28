@@ -13,7 +13,7 @@ insert dw.test_plain   with (tablock) select * from dw.fact_pathways;
 insert dw.test_indexed with (tablock) select * from dw.fact_pathways;
 go
 create table #timing (design varchar(20), question varchar(40), run int, ms int);
-declare @design varchar(20), @table sysname, @run int, @sql nvarchar(max), @start datetime2, @rows int;
+declare @design varchar(20), @table sysname, @run int, @sql nvarchar(max), @start datetime2;
 declare designs cursor local for select * from (values ('Plain table', 'dw.test_plain'), ('Indexed', 'dw.test_indexed'), ('Columnstore', 'dw.fact_pathways')) as d (design, name);
 open designs;
 fetch next from designs into @design, @table;
