@@ -70,11 +70,12 @@ create or alter view report.monthly_change as
 with figures as (
     select t.month_key, t.month_end, t.provider_code, t.specialty_code, t.specialty_name, x.measure, x.higher_is_better, x.value
     from report.trust_month as t
-    cross apply (values ('% under 18 weeks',           1,    cast(t.within_18_pct as float)),
-                        ('% waiting 52 weeks or more', 0,    cast(t.over_52_pct as float)),
-                        ('Waiting',                    0,    cast(t.waiting as float)),
-                        ('New pathways',               null, cast(t.new_pathways as float)),
-                        ('Treated',                    1,    cast(t.treated as float))) as x (measure, higher_is_better, value)
+    -- decimals, because float rounding put figures that never change outside their range
+    cross apply (values ('% under 18 weeks',           1,    t.within_18_pct),
+                        ('% waiting 52 weeks or more', 0,    t.over_52_pct),
+                        ('Waiting',                    0,    t.waiting),
+                        ('New pathways',               null, t.new_pathways),
+                        ('Treated',                    1,    t.treated)) as x (measure, higher_is_better, value)
     where x.value is not null
 ), moves as (
     select *, abs(value - lag(value) over (partition by provider_code, specialty_code, measure order by month_key)) as moved
