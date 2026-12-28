@@ -2,6 +2,13 @@
 use HospitalWaits;
 go
 set nocount on;
+-- only the last try for each month counts
+if exists (select 1 from etl.load_file where status = 'Refused' and load_id in (select max(load_id) from etl.load_file group by month_key))
+    throw 50103, 'A monthly file was refused. See etl.load_file.', 1;
+
+-- raise this number when you add a month to data/files.csv
+if (select count(distinct month_key) from etl.load_file where status = 'Loaded') < 64 throw 50105, 'Some months are missing. Check the data folder.', 1;
+
 declare @expected table (month_key int, specialty_code varchar(10), waiting int, within_18_weeks int, over_52_weeks int, new_pathways int, treated int);
 insert @expected values
     (202104, 'C_130', 5982, 3606, 504, 1456, 1066),
@@ -28,13 +35,6 @@ if exists (select 1 from report.trust_month group by month_key, provider_code
            having sum(iif(specialty_code = 'C_999', waiting, 0)) <> sum(iif(specialty_code = 'C_999', 0, waiting))
                or sum(iif(specialty_code = 'C_999', treated, 0)) <> sum(iif(specialty_code = 'C_999', 0, treated)))
     throw 50102, 'A trust total does not match its specialties.', 1;
-
--- only the last try for each month counts
-if exists (select 1 from etl.load_file where status = 'Refused' and load_id in (select max(load_id) from etl.load_file group by month_key))
-    throw 50103, 'A monthly file was refused. See etl.load_file.', 1;
-
--- raise this number when you add a month to data/files.csv
-if (select count(distinct month_key) from etl.load_file where status = 'Loaded') < 64 throw 50105, 'Some months are missing. Check the data folder.', 1;
 
 -- about four times the size if this goes wrong
 if exists (select 1 from sys.dm_db_column_store_row_group_physical_stats
