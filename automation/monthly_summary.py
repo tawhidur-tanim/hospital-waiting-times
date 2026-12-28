@@ -400,11 +400,26 @@ def add_chart(doc, waiting):
     add_small_text(doc, note)
 
 
+def add_specialties(doc, table):
+    worse, better = choose_specialties(table)
+
+    doc.add_heading("Specialties to look at", 2)
+    doc.add_paragraph(worse_text(len(worse)))
+    if len(worse) > 0:
+        add_table(doc, worse.head(MAX_WORSE), "Below usual range", "Above usual range")
+
+    doc.add_heading("Specialties getting better", 2)
+    if len(better) > 0:
+        doc.add_paragraph("The figures in bold are better than their usual range.")
+        add_table(doc, better, "Above usual range", "Below usual range")
+    else:
+        doc.add_paragraph(f"No specialty with {MIN_SPECIALTY} or more waits is clearly better this month.")
+
+
 def build_document(figures, ranges, month, forecast=None):
     table = compare(figures, ranges, month)
     total = figures[figures["specialty_code"] == "C_999"]
     whole_trust = table.loc["C_999"]
-    worse, better = choose_specialties(table)
 
     doc = Document()
     set_up_page(doc)
@@ -424,17 +439,8 @@ def build_document(figures, ranges, month, forecast=None):
 
     add_chart(doc, chart_data(total, month))
 
-    doc.add_heading("Specialties to look at", 2)
-    doc.add_paragraph(worse_text(len(worse)))
-    if len(worse) > 0:
-        add_table(doc, worse.head(MAX_WORSE), "Below usual range", "Above usual range")
-
-    doc.add_heading("Specialties getting better", 2)
-    if len(better) > 0:
-        doc.add_paragraph("The figures in bold are better than their usual range.")
-        add_table(doc, better, "Above usual range", "Below usual range")
-    else:
-        doc.add_paragraph(f"No specialty with {MIN_SPECIALTY} or more waits is clearly better this month.")
+    if not ranges.empty:  # otherwise there is no usual range to compare with
+        add_specialties(doc, table)
 
     end = add_small_text(
         doc, "These figures count waits, not people waiting, because one person can have more than one wait. "

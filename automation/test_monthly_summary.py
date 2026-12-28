@@ -168,6 +168,14 @@ def test_trust_with_nothing_worse():
     assert "No specialty with 500 or more waits is clearly better this month." in text
 
 
+def test_no_history_leaves_out_specialties():
+    specialties = {"C_999": TOTAL["C_999"], "A": ((1000, 100, 300), (1000, 900, 0))}
+    figures, ranges = make(specialties, NORMAL)
+    text = page_text(build_document(figures, ranges.head(0), MONTH))
+    assert "There isn't enough history yet" in text
+    assert "No specialty" not in text
+
+
 def test_title_note_and_author():
     figures, ranges = make(TOTAL, NORMAL)
     doc = build_document(figures, ranges, MONTH)
