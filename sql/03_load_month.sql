@@ -64,9 +64,10 @@ begin
         update staging.rtt_file set total_all = replace(total_all, char(13), '') where total_all like '%' + char(13);
 
         if @file_rows = 0 throw 50001, 'The file has no rows.', 1;
-        if exists (select 1 from staging.rtt_file
-                   where try_convert(date, '1 ' + replace(replace(period, 'RTT-', ''), '-', ' '), 106) is null
-                      or try_convert(date, '1 ' + replace(replace(period, 'RTT-', ''), '-', ' '), 106) <> datefromparts(@month_key / 100, @month_key % 100, 1))
+        -- RTT-SEPTEMBER-2026
+        declare @period varchar(40) =
+            'RTT-' + upper(format(datefromparts(@month_key / 100, @month_key % 100, 1), 'MMMM-yyyy', 'en-GB'));
+        if exists (select 1 from staging.rtt_file where period is null or upper(period) <> @period)
             throw 50002, 'The file is for a different month.', 1;
         if exists (select 1 from staging.rtt_file as r where not exists (select 1 from dw.dim_pathway_type as t where t.file_code = r.part_type))
             throw 50003, 'The file has a part type this load does not know.', 1;
