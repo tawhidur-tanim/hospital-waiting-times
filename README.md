@@ -63,9 +63,9 @@ python forecast/forecast.py
 python automation/monthly_summary.py --trust RHM   # or --all
 ```
 
-To add a month, put its link in `data/files.csv` and run `get-data.ps1`, `run-all.ps1 -Update`, `forecast.py`, then `run-all.ps1 -ForecastOnly`.
+To add a month, put its link in `data/files.csv` and run `get-data.ps1`, `run-all.ps1 -Update`, `forecast.py`, then `run-all.ps1 -ForecastOnly`. Also raise the number of months in `tests/01_check_figures.sql`, and update Southampton's figures there if NHS England corrects one of the months it checks.
 
-For another server, use `-Server` with `run-all.ps1` and `--server` with the Python scripts. In Power BI it's under Transform data > Edit parameters.
+For another server, use `-Server` with `run-all.ps1` and `--server` with the Python scripts. In Power BI it's under Transform data > Edit parameters. The scripts don't check the server's certificate, so only use a server you trust.
 
 ## How it works
 

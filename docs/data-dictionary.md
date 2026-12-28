@@ -37,7 +37,7 @@ These are in `report.trust_month`, one row per NHS trust, specialty and month.
 | `p92_weeks` | Calculated | 92 in 100 open waits are shorter than this |
 | `new_pathways` | Part_3 | Waits that started in the month |
 | `treated` | Part_1A and Part_1B | Waits that ended in the month, with or without a hospital admission |
-| `left_another_way` | Calculated | Last month's list, plus new, minus treated, minus this month's list. Empty if the month before is missing |
+| `left_another_way` | Calculated | Last month's list, plus new, minus treated, minus this month's list. Empty if the month before is missing. Negative if more waits were added than reported, for example late entries or a merger |
 
 ## Codes
 
