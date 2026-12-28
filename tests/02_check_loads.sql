@@ -24,15 +24,23 @@ begin
     print concat(@file, ' ', lower(@got), ' as expected.');
 end;
 go
-exec #expect 'wrong-month.csv',    'Refused', 0, 'The file is for a different month.';
-exec #expect 'good.csv',           'Loaded',  19100;
-exec #expect 'good.csv',           'Skipped', 19100;   -- the same file again
-exec #expect 'wrong-total.csv',    'Refused', 19100, 'The weekly counts do not add up to the totals in the file.';   -- still the figures from good.csv
-exec #expect 'same-row-twice.csv', 'Refused', 19100, 'The file has the same row twice.';
-exec #expect 'revised.csv',        'Loaded',  19105;
-go
+-- with a later month loaded, the test files can't change any names
+insert etl.load_file (month_key, file_name, status) values (203004, 'none', 'Loaded');
+declare @message nvarchar(4000);
+begin try
+    exec #expect 'wrong-month.csv',    'Refused', 0, 'The file is for a different month.';
+    exec #expect 'good.csv',           'Loaded',  19100;
+    exec #expect 'good.csv',           'Skipped', 19100;   -- the same file again
+    exec #expect 'wrong-total.csv',    'Refused', 19100, 'The weekly counts do not add up to the totals in the file.';   -- still the figures from good.csv
+    exec #expect 'same-row-twice.csv', 'Refused', 19100, 'The file has the same row twice.';
+    exec #expect 'revised.csv',        'Loaded',  19105;
+end try
+begin catch
+    set @message = error_message();
+end catch;
 delete dw.fact_pathways where month_key = 203003;
-delete etl.load_file where month_key = 203003;
+delete etl.load_file where month_key in (203003, 203004);
 drop procedure #expect;
+if @message is not null throw 50112, @message, 1;
 print 'All checks passed.';
 go
