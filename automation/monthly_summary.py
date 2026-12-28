@@ -29,14 +29,6 @@ OVER_52 = "% waiting 52 weeks or more"
 BLUE = "#1F4E79"
 FORECAST = Path(__file__).parents[1] / "forecast" / "output" / "forecast.csv"
 
-GROUP_NAMES = {
-    "X02": "Other medical services",
-    "X03": "Other mental health services",
-    "X04": "Other paediatric services",
-    "X05": "Other surgical services",
-    "X06": "Other services",
-}
-
 # a longer list is bad, a bigger share under 18 weeks is good
 RANGE_WORDS = {
     "Waiting": {
@@ -349,10 +341,9 @@ def add_table(doc, rows, under_18_flag, over_52_flag):
     headings = ["Specialty", "Waiting list", "Under 18 weeks", "52 weeks or more"]
     fill_row(table.rows[0], headings, [True, True, True, True])
 
-    for code, row in rows.iterrows():
-        name = GROUP_NAMES.get(code, row["specialty_name"])
+    for _, row in rows.iterrows():
         bold = [False, False, row[UNDER_18] == under_18_flag, row[OVER_52] == over_52_flag]
-        fill_row(table.add_row(), [name] + cell_texts(row), bold)
+        fill_row(table.add_row(), [row["specialty_name"]] + cell_texts(row), bold)
 
 
 def worse_text(count):

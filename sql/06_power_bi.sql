@@ -21,11 +21,7 @@ from report.trust_month
 where specialty_code = 'C_999' and waiting > 5000 and month_key = (select max(month_key) from dw.trust_month);
 go
 create or alter view report.dashboard_specialty as
-select specialty_code,
-       case specialty_code when 'X02' then 'Other medical services'     when 'X03' then 'Other mental health services'
-                           when 'X04' then 'Other paediatric services'  when 'X05' then 'Other surgical services'
-                           when 'X06' then 'Other services' else specialty_name end as specialty,
-       iif(specialty_code = 'C_999', 0, 1) as sort_order
+select specialty_code, specialty_name as specialty, iif(specialty_code = 'C_999', 0, 1) as sort_order
 from dw.dim_specialty;
 go
 create or alter view report.dashboard_month as

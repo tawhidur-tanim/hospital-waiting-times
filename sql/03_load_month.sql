@@ -13,7 +13,11 @@ begin
     where not exists (select 1 from dw.dim_commissioner as d where d.commissioner_code = n.commissioner_code) group by commissioner_code;
 
     insert dw.dim_specialty (specialty_code, specialty_name)
-    select distinct specialty_code, replace(replace(replace(specialty_name, ' Service', ''), 'Other - ', 'Other '), 'Total', 'All specialties')
+    select distinct specialty_code,
+           case when specialty_code = 'C_999' then 'All specialties'
+                when specialty_code = 'X06' then 'Other services'
+                when specialty_code like 'X%' then 'Other ' + lower(replace(specialty_name, 'Other - ', ''))
+                else replace(specialty_name, ' Service', '') end
     from staging.rtt_file as n where not exists (select 1 from dw.dim_specialty as d where d.specialty_code = n.specialty_code);
 end;
 go
