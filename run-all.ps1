@@ -3,6 +3,11 @@
 # -ForecastOnly just loads a new forecast into the database you already have.
 param([string]$Server = 'localhost', [switch]$Update, [switch]$ForecastOnly)
 $ErrorActionPreference = 'Stop'
+if ($Update -and $ForecastOnly) { throw 'Use -Update or -ForecastOnly, not both.' }
+if (-not $ForecastOnly -and -not (Test-Path "$PSScriptRoot\data\20*.csv")) {
+    throw 'No monthly files in the data folder. Run get-data.ps1 first.'
+}
+
 $env:DataFolder = Join-Path $PSScriptRoot 'data'   # sqlcmd fills in $(DataFolder) and so on from these
 $env:TestFolder = Join-Path $PSScriptRoot 'tests\files'
 $env:ForecastFile = Join-Path $PSScriptRoot 'forecast\output\forecast.csv'
