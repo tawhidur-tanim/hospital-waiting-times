@@ -36,6 +36,17 @@ if exists (select 1 from report.trust_month group by month_key, provider_code
                or sum(iif(specialty_code = 'C_999', treated, 0)) <> sum(iif(specialty_code = 'C_999', 0, treated)))
     throw 50102, 'A trust total does not match its specialties.', 1;
 
+if exists (select f.month_key, sum(iif(f.pathway_type_key = 1, f.pathways, 0)),
+                  sum(iif(f.pathway_type_key in (3, 4), f.pathways, 0))
+           from dw.fact_pathways as f
+           join dw.dim_provider as p on p.provider_key = f.provider_key
+           where p.is_nhs_trust = 1
+           group by f.month_key
+           except
+           select month_key, sum(waiting), sum(treated)
+           from report.trust_month where specialty_code = 'C_999' group by month_key)
+    throw 50106, 'The trust totals do not match the loaded files.', 1;
+
 -- about four times the size if this goes wrong
 if exists (select 1 from sys.dm_db_column_store_row_group_physical_stats
            where object_id = object_id('dw.fact_pathways') and state_desc in ('OPEN', 'CLOSED') and total_rows > 0)
