@@ -86,18 +86,12 @@ def load_data(args):
     if not month:
         month = connection.execute("select max(month_key) from report.trust_month").fetchval()
 
-    # yyyymm, so minus 100 is a year back
-    figures_query, figures_values = FIGURES, [month - 200, month]
-    ranges_query, ranges_values = RANGES, [month]
-    if args.trust:
-        figures_query += " and provider_code = ?"
-        figures_values.append(args.trust)
-        ranges_query += " and provider_code = ?"
-        ranges_values.append(args.trust)
-
-    figures = read(connection, figures_query, figures_values)
-    ranges = read(connection, ranges_query, ranges_values)
+    # yyyymm, so minus 200 is two years back
+    figures = read(connection, FIGURES, [month - 200, month])
+    ranges = read(connection, RANGES, [month])
     connection.close()
+    if args.trust:
+        figures = figures[figures["provider_code"] == args.trust]
     return month, figures, ranges
 
 
