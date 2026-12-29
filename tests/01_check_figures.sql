@@ -3,13 +3,16 @@ use HospitalWaits;
 go
 set nocount on;
 -- only the last try for each month counts
-if exists (select 1 from etl.load_file where status = 'Refused' and load_id in (select max(load_id) from etl.load_file group by month_key))
+if exists (select 1 from etl.load_file
+           where status = 'Refused' and load_id in (select max(load_id) from etl.load_file group by month_key))
     throw 50103, 'A monthly file was refused. See etl.load_file.', 1;
 
 -- raise this number when you add a month to data/files.csv
-if (select count(distinct month_key) from etl.load_file where status = 'Loaded') < 64 throw 50105, 'Some months are missing. Check the data folder.', 1;
+if (select count(distinct month_key) from etl.load_file where status = 'Loaded') < 64
+    throw 50105, 'Some months are missing. Check the data folder.', 1;
 
-declare @expected table (month_key int, specialty_code varchar(10), waiting int, within_18_weeks int, over_52_weeks int, new_pathways int, treated int);
+declare @expected table (month_key int, specialty_code varchar(10), waiting int, within_18_weeks int,
+                         over_52_weeks int, new_pathways int, treated int);
 insert @expected values
     (202104, 'C_130', 5982, 3606, 504, 1456, 1066),
     (202104, 'C_400', 2055, 1764, 21, 746, 475),
@@ -28,7 +31,8 @@ insert @expected values
     (202609, 'C_999', 64802, 41454, 1680, 17374, 16232);
 if exists (select month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated from @expected
            except
-           select month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated from report.trust_month where provider_code = 'RHM')
+           select month_key, specialty_code, waiting, within_18_weeks, over_52_weeks, new_pathways, treated
+           from report.trust_month where provider_code = 'RHM')
     throw 50101, 'The Southampton figures do not match the ones worked out separately.', 1;
 
 if exists (select 1 from report.trust_month group by month_key, provider_code
